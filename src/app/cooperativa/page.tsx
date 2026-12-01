@@ -1352,6 +1352,10 @@ export default function CooperativaPage() {
               busesDelGrupo,
               frecuenciasDelGrupo
             );
+            const primeraFecha = matrizHoja.columnasDias[0]?.fechaFormateada ?? hojaGrupo.fechaInicio;
+            const ultimaFecha =
+              matrizHoja.columnasDias[matrizHoja.columnasDias.length - 1]?.fechaFormateada ??
+              hojaGrupo.fechaInicio;
             return (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-neutral-200 print:hidden">
@@ -1385,12 +1389,72 @@ export default function CooperativaPage() {
                   >
                     Vista Tabla
                   </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.print()}
+                    className="border-neutral-300 font-bold text-neutral-800 hover:bg-neutral-100"
+                  >
+                    🖨️ Imprimir Hoja de Ruta
+                  </Button>
                 </div>
               </div>
 
-              {vistaHoja === 'matriz' ? (
-                <div className="bg-white rounded-2xl shadow-sm border border-neutral-200 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-2">
+              <div
+                id="hoja-ruta-imprimible"
+                className={vistaHoja === 'matriz' ? 'block' : 'hidden print:block'}
+              >
+                <div className="bg-white rounded-2xl shadow-sm border border-neutral-200 overflow-hidden print:rounded-none print:border-0 print:shadow-none">
+                  {/* Encabezado institucional exclusivo para impresión / PDF horizontal */}
+                  <div className="hidden print:block pb-3 mb-3 border-b-2 border-neutral-900">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <div className="text-base font-black uppercase tracking-tight text-neutral-900">
+                          {currentCoop?.nombre || 'Cooperativa de Transporte'}
+                        </div>
+                        <div className="text-[11px] text-neutral-700 mt-0.5">
+                          {currentCoop?.ruc ? `RUC: ${currentCoop.ruc}` : 'Transporte Interprovincial Autorizado'}
+                          {currentCoop?.direccion ? ` · ${currentCoop.direccion}` : ''}
+                          {currentCoop?.telefono ? ` · Tel: ${currentCoop.telefono}` : ''}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs font-black uppercase text-neutral-900">
+                          Hoja de Ruta Operativa (ANT)
+                        </div>
+                        <div className="text-[11px] font-bold text-neutral-700">
+                          Estado: {hojaGrupo.estado}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-4 gap-3 mt-2.5 pt-2 border-t border-neutral-300 text-[10px]">
+                      <div>
+                        <span className="font-bold uppercase text-neutral-500 block">Grupo de Buses</span>
+                        <span className="font-black text-neutral-900">{hojaGrupo.grupoNombre}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold uppercase text-neutral-500 block">Rango Programado</span>
+                        <span className="font-black text-neutral-900">
+                          {primeraFecha} — {ultimaFecha} ({matrizHoja.columnasDias.length} días)
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold uppercase text-neutral-500 block">Flota / Frecuencias</span>
+                        <span className="font-black text-neutral-900">
+                          {hojaGrupo.validacion.totalBusesHabilitados} buses · {hojaGrupo.validacion.totalFrecuencias} frec. activas
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold uppercase text-neutral-500 block">Regla ANT Aplicada</span>
+                        <span className="font-black text-neutral-900">
+                          N ≥ F + 2 ({hojaGrupo.validacion.diasParadaPorCiclo} día(s) parada/ciclo)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-4 py-3 border-b border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-2 print:hidden">
                     <div>
                       <div className="text-sm font-black text-neutral-900">
                         Matriz de Rotación Diagonal — {hojaGrupo.grupoNombre}
@@ -1410,17 +1474,17 @@ export default function CooperativaPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
+                  <div className="overflow-x-auto hoja-ruta-print-table-wrap">
+                    <table className="w-full text-left border-collapse text-xs hoja-ruta-print-table">
                       <thead>
                         <tr className="bg-neutral-100 text-neutral-700 border-b border-neutral-200">
-                          <th className="sticky left-0 z-10 bg-neutral-100 py-3 px-3 font-black uppercase tracking-wide border-r border-neutral-200 min-w-[140px]">
+                          <th className="sticky left-0 z-10 bg-neutral-100 py-3 px-3 font-black uppercase tracking-wide border-r border-neutral-200 min-w-[140px] print:static print:min-w-0">
                             Bus / Unidad
                           </th>
                           {matrizHoja.columnasDias.map((col) => (
                             <th
                               key={col.fecha}
-                              className="py-2.5 px-3 font-black border-r border-neutral-200 last:border-r-0 min-w-[155px] text-center"
+                              className="py-2.5 px-3 font-black border-r border-neutral-200 last:border-r-0 min-w-[155px] text-center print:min-w-0"
                             >
                               <div className="text-neutral-900">Día {col.diaNumero}</div>
                               <div className="text-[11px] font-semibold text-neutral-600">
@@ -1433,7 +1497,7 @@ export default function CooperativaPage() {
                       <tbody className="divide-y divide-neutral-200">
                         {matrizHoja.filasBuses.map((fila) => (
                           <tr key={fila.busId} className="hover:bg-neutral-50/60">
-                            <td className="sticky left-0 z-10 bg-white py-3 px-3 border-r border-neutral-200 align-middle">
+                            <td className="sticky left-0 z-10 bg-white py-3 px-3 border-r border-neutral-200 align-middle print:static">
                               <div className="font-black text-neutral-900">Disco #{fila.busNumero}</div>
                               <div className="font-mono text-[11px] text-neutral-500">{fila.placa}</div>
                             </td>
@@ -1445,11 +1509,11 @@ export default function CooperativaPage() {
                                     key={`${fila.busId}-${col.fecha}`}
                                     className="p-2 border-r border-neutral-200 last:border-r-0 align-middle text-center bg-amber-50/40"
                                   >
-                                    <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 px-2 py-2.5">
+                                    <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 px-2 py-2.5 print:rounded-md print:py-1.5">
                                       <div className="text-[10px] font-black uppercase tracking-wider text-amber-800">
                                         PARADA / DESCANSO
                                       </div>
-                                      <div className="text-[10px] text-amber-700/80 mt-0.5">
+                                      <div className="text-[10px] text-amber-700/80 mt-0.5 print:hidden">
                                         Descanso ANT
                                       </div>
                                     </div>
@@ -1462,7 +1526,7 @@ export default function CooperativaPage() {
                                   key={`${fila.busId}-${col.fecha}`}
                                   className="p-2 border-r border-neutral-200 last:border-r-0 align-top bg-brand-50/30"
                                 >
-                                  <div className="rounded-xl border border-brand-200 bg-white p-2 shadow-xs space-y-1">
+                                  <div className="rounded-xl border border-brand-200 bg-white p-2 shadow-xs space-y-1 print:rounded-md print:p-1.5 print:shadow-none">
                                     <div className="flex items-center justify-between gap-1">
                                       <span className="inline-flex items-center rounded-md bg-brand-700 px-1.5 py-0.5 text-[10px] font-black text-white">
                                         {celda.asignacion.hora}
@@ -1485,8 +1549,26 @@ export default function CooperativaPage() {
                       </tbody>
                     </table>
                   </div>
+
+                  {/* Pie de firmas exclusivo para impresión */}
+                  <div className="hidden print:grid grid-cols-2 gap-16 mt-10 pt-4 px-4 text-center text-[11px] text-neutral-800">
+                    <div>
+                      <div className="border-t border-neutral-800 pt-1.5 font-bold">
+                        Responsable de Despacho / Operaciones
+                      </div>
+                      <div className="text-[10px] text-neutral-500">Firma y sello</div>
+                    </div>
+                    <div>
+                      <div className="border-t border-neutral-800 pt-1.5 font-bold">
+                        Gerencia / Administración — {currentCoop?.nombre || 'Cooperativa'}
+                      </div>
+                      <div className="text-[10px] text-neutral-500">Visto bueno y autorización ANT</div>
+                    </div>
+                  </div>
                 </div>
-              ) : vistaHoja === 'tablero' ? (
+              </div>
+
+              {vistaHoja === 'matriz' ? null : vistaHoja === 'tablero' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {hojaGrupo.dias.map((dia) => (
                     <div
