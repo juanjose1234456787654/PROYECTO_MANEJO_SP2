@@ -78,8 +78,17 @@ export async function POST(request: Request) {
     email,
     password,
     email_confirm: true,
-    user_metadata: { nombre: nombreAdmin, cedula },
-    app_metadata: { alta_cooperativa: cooperativa },
+    user_metadata: {
+      nombre: nombreAdmin,
+      cedula,
+      rol: 'cooperativa',
+      cooperativaId: cooperativa.id,
+    },
+    app_metadata: {
+      rol: 'cooperativa',
+      cooperativaId: cooperativa.id,
+      alta_cooperativa: cooperativa,
+    },
   });
   if (error || !data.user) {
     return NextResponse.json({
@@ -87,11 +96,67 @@ export async function POST(request: Request) {
     }, { status: error?.status === 422 ? 409 : 400 });
   }
 
+  // Verificar y asegurar explícitamente con service_role el rol 'cooperativa', activo y cooperativaId
+  // para blindar el alta frente a otros triggers en auth.users que pudieran pisar el rol a 'usuario'.
+  const { data: coopConfirmada, error: errorCoop } = await admin
+    .from('Cooperativa')
+    .upsert(
+      {
+        id: cooperativa.id,
+        nombre,
+        ruc,
+        telefono,
+        direccion,
+        activo: true,
+      },
+      { onConflict: 'id' }
+    )
+    .select('id, nombre, ruc, telefono, direccion, logoUrl, colorPrimaria, colorSecundaria, activo')
+    .single();
+
+  if (errorCoop || !coopConfirmada) {
+    return NextResponse.json(
+      { error: 'Se creó la cuenta en Auth pero no se pudo confirmar la cooperativa en la base de datos.' },
+      { status: 500 }
+    );
+  }
+
+  const { data: usuarioConfirmado, error: errorUsuario } = await admin
+    .from('Usuario')
+    .upsert(
+      {
+        id: data.user.id,
+        email,
+        password: '[managed_by_supabase_auth]',
+        nombre: nombreAdmin,
+        cedula,
+        rol: 'cooperativa',
+        cooperativaId: cooperativa.id,
+        activo: true,
+      },
+      { onConflict: 'id' }
+    )
+    .select('id, email, nombre, cedula, rol, cooperativaId, activo')
+    .single();
+
+  if (
+    errorUsuario ||
+    !usuarioConfirmado ||
+    usuarioConfirmado.rol !== 'cooperativa' ||
+    usuarioConfirmado.cooperativaId !== cooperativa.id ||
+    usuarioConfirmado.activo !== true
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          'Se registró la cooperativa, pero no se pudo confirmar el perfil administrador con rol cooperativa. Revisa los permisos o triggers de Usuario.',
+      },
+      { status: 500 }
+    );
+  }
+
   return NextResponse.json({
-    cooperativa: { ...cooperativa, logoUrl: null, colorPrimaria: null, colorSecundaria: null, activo: true },
-    administrador: {
-      id: data.user.id, email, nombre: nombreAdmin, cedula, rol: 'cooperativa',
-      cooperativaId: cooperativa.id, activo: true,
-    },
+    cooperativa: coopConfirmada,
+    administrador: usuarioConfirmado,
   }, { status: 201 });
 }
