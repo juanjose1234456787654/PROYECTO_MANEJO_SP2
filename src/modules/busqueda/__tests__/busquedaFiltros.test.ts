@@ -11,6 +11,9 @@ import {
   filtrarFrecuenciasAvanzado,
   contarFiltrosActivos,
   obtenerMarcasYCarroceriasDisponibles,
+  normalizarCantidadPasajeros,
+  mostrarDuracionViaje,
+  fechaLocalActual,
 } from '../index';
 import type { FrecuenciaRow, BusRow, ParadaFrecuenciaRow } from '@/lib/types';
 
@@ -242,6 +245,16 @@ export function ejecutarPruebasFiltrosBusqueda(): { exitosas: number; fallidas: 
     origen: '',
   });
   assert(conteo === 3, `Debe contar exactamente 3 filtros activos (obtenido: ${conteo})`);
+
+  // 13. Utilidades recuperadas de ECU-4 (pasajeros, duración legible y fecha local)
+  assert(normalizarCantidadPasajeros('4') === 4, 'normalizarCantidadPasajeros conserva valores válidos entre 1 y 6');
+  assert(normalizarCantidadPasajeros('12') === 6, 'normalizarCantidadPasajeros limita el máximo a 6 pasajeros');
+  assert(normalizarCantidadPasajeros('0') === 1, 'normalizarCantidadPasajeros limita el mínimo a 1 pasajero');
+  assert(normalizarCantidadPasajeros('abc') === 1, 'normalizarCantidadPasajeros retorna 1 ante valores no numéricos');
+  assert(mostrarDuracionViaje(90) === '1 h 30 min', 'mostrarDuracionViaje formatea 90 minutos como "1 h 30 min"');
+  assert(mostrarDuracionViaje('45') === '45 min', 'mostrarDuracionViaje formatea 45 minutos como "45 min"');
+  assert(mostrarDuracionViaje('2h 15m') === '2h 15m', 'mostrarDuracionViaje preserva texto ya formateado');
+  assert(/^\d{4}-\d{2}-\d{2}$/.test(fechaLocalActual()), 'fechaLocalActual retorna formato ISO YYYY-MM-DD');
 
   return { exitosas, fallidas, detalles };
 }

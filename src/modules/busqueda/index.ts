@@ -10,6 +10,7 @@
  */
 
 import { dataService } from '@/lib/services/dataService';
+import { sonMismaCiudad } from '@/lib/services/tramosService';
 import type { FrecuenciaRow, RutaRow, BusRow, ParadaFrecuenciaRow } from '@/lib/types';
 
 export interface BusquedaModuleConfig {
@@ -171,23 +172,27 @@ export function filtrarFrecuenciasAvanzado(
       }
     }
 
-    // Filtros complementarios de Ciudad de Origen y Destino
+    // Filtros complementarios de Ciudad de Origen y Destino (reconociendo alias como Baños === Baños de Agua Santa)
     if (filtros.origen && filtros.origen.trim() !== '') {
       const origenTerm = filtros.origen.toLowerCase().trim();
-      const ciudadesFrec = [frec.origen, ...paradasFrec.map((p) => p.ciudad), frec.destino].map((c) =>
-        c.toLowerCase()
-      );
-      if (!ciudadesFrec.some((c) => c.includes(origenTerm))) {
+      const ciudadesFrec = [frec.origen, ...paradasFrec.map((p) => p.ciudad), frec.destino];
+      if (
+        !ciudadesFrec.some(
+          (c) => sonMismaCiudad(c, filtros.origen!) || c.toLowerCase().includes(origenTerm)
+        )
+      ) {
         return false;
       }
     }
 
     if (filtros.destino && filtros.destino.trim() !== '') {
       const destinoTerm = filtros.destino.toLowerCase().trim();
-      const ciudadesFrec = [frec.origen, ...paradasFrec.map((p) => p.ciudad), frec.destino].map((c) =>
-        c.toLowerCase()
-      );
-      if (!ciudadesFrec.some((c) => c.includes(destinoTerm))) {
+      const ciudadesFrec = [frec.origen, ...paradasFrec.map((p) => p.ciudad), frec.destino];
+      if (
+        !ciudadesFrec.some(
+          (c) => sonMismaCiudad(c, filtros.destino!) || c.toLowerCase().includes(destinoTerm)
+        )
+      ) {
         return false;
       }
     }
@@ -210,3 +215,41 @@ export async function ejecutarBusqueda(filtros: FiltrosBusquedaAvanzados): Promi
   const filtradas = filtrarFrecuenciasAvanzado(frecuencias, buses, paradas, filtros);
   return { frecuencias: filtradas, rutas };
 }
+
+/**
+ * Normaliza la cantidad de pasajeros solicitados entre 1 y 6 (ECU-4).
+ */
+export function normalizarCantidadPasajeros(valor: unknown): number {
+  const cantidad = Number(valor ?? 1);
+  if (!Number.isInteger(cantidad)) return 1;
+  return Math.min(6, Math.max(1, cantidad));
+}
+
+/**
+ * Formatea la duración de una frecuencia (minutos numéricos o texto) a formato legible (ECU-4).
+ */
+export function mostrarDuracionViaje(duracion?: string | number | null): string {
+  const valor = String(duracion ?? '').trim();
+  if (!valor) return 'Duración no registrada';
+  if (!/^\d+$/.test(valor)) return valor;
+
+  const minutos = Number(valor);
+  const horas = Math.floor(minutos / 60);
+  const minutosRestantes = minutos % 60;
+  return (
+    [horas > 0 ? `${horas} h` : '', minutosRestantes > 0 ? `${minutosRestantes} min` : '']
+      .filter(Boolean)
+      .join(' ') || '0 min'
+  );
+}
+
+/**
+ * Retorna la fecha local actual en formato YYYY-MM-DD evitando desfases UTC (ECU-4).
+ */
+export function fechaLocalActual(ahora: Date = new Date()): string {
+  const local = new Date(ahora.getTime());
+  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
+  return local.toISOString().split('T')[0];
+}
+
+export * from './reservaPasajeros';

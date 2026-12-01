@@ -17,9 +17,11 @@ import {
   obtenerEstadoInicialWizardBus,
 } from '@/lib/services/flotaValidacionService';
 import { dataService } from '@/lib/services/dataService';
+import { createClient } from '@/lib/supabase/client';
 import {
   obtenerCatalogoMarcas,
   obtenerCatalogoCarrocerias,
+  type ItemCatalogoFlota,
 } from '@/data/catalogosFlota';
 import BusSeatTemplateDesigner from './BusSeatTemplateDesigner';
 
@@ -226,22 +228,131 @@ export default function BusCreationWizard({
     }
   };
 
+  // Catálogos dinámicos sincronizados con Supabase (MarcaBus y CarroceriaBus) con respaldo local
+  const [catalogoMarcas, setCatalogoMarcas] = useState<ItemCatalogoFlota[]>(
+    () => obtenerCatalogoMarcas()
+  );
+  const [catalogoCarrocerias, setCatalogoCarrocerias] = useState<ItemCatalogoFlota[]>(
+    () => obtenerCatalogoCarrocerias()
+  );
+
+  // Cargar catálogos oficiales de chasis (MarcaBus) y carrocerías (CarroceriaBus) desde Supabase
+  useEffect(() => {
+    if (!isOpen) return;
+    let vigente = true;
+    const respaldoMarcas = obtenerCatalogoMarcas();
+    const respaldoCarrocerias = obtenerCatalogoCarrocerias();
+
+    async function cargarCatalogosFlota() {
+      try {
+        const supabase = createClient();
+        const [marcasRes, carroceriasRes] = await Promise.all([
+          supabase.from('MarcaBus').select('nombre').order('nombre'),
+          supabase.from('CarroceriaBus').select('nombre').order('nombre'),
+        ]);
+
+        if (!vigente) return;
+
+        if (!marcasRes.error && marcasRes.data && marcasRes.data.length > 0) {
+          const mapaRespaldo = new Map(
+            respaldoMarcas.map((item) => [item.nombre.toLowerCase(), item])
+          );
+          const sincronizadas: ItemCatalogoFlota[] = marcasRes.data
+            .map((fila) => {
+              const nombreLimpio = fila.nombre.trim();
+              const match = mapaRespaldo.get(nombreLimpio.toLowerCase());
+              return {
+                id: match?.id ?? `marca-db-${nombreLimpio.toLowerCase()}`,
+                nombre: nombreLimpio,
+                descripcion: match?.descripcion ?? 'Registrado en catálogo del sistema',
+                paisOrigen: match?.paisOrigen,
+              };
+            })
+            .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+          setCatalogoMarcas(sincronizadas);
+
+          if (!busToEdit) {
+            setMarca((actual) => {
+              const existe = sincronizadas.some(
+                (item) => item.nombre.toLowerCase() === actual.toLowerCase()
+              );
+              if (existe) return actual;
+              const preferida =
+                sincronizadas.find((item) => item.nombre !== 'Sin especificar') ??
+                sincronizadas[0];
+              return preferida?.nombre ?? actual;
+            });
+          }
+        } else {
+          setCatalogoMarcas(respaldoMarcas);
+        }
+
+        if (
+          !carroceriasRes.error &&
+          carroceriasRes.data &&
+          carroceriasRes.data.length > 0
+        ) {
+          const mapaRespaldo = new Map(
+            respaldoCarrocerias.map((item) => [item.nombre.toLowerCase(), item])
+          );
+          const sincronizadas: ItemCatalogoFlota[] = carroceriasRes.data
+            .map((fila) => {
+              const nombreLimpio = fila.nombre.trim();
+              const match = mapaRespaldo.get(nombreLimpio.toLowerCase());
+              return {
+                id: match?.id ?? `carroceria-db-${nombreLimpio.toLowerCase()}`,
+                nombre: nombreLimpio,
+                descripcion: match?.descripcion ?? 'Registrado en catálogo del sistema',
+                paisOrigen: match?.paisOrigen,
+              };
+            })
+            .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+          setCatalogoCarrocerias(sincronizadas);
+
+          if (!busToEdit) {
+            setCarroceria((actual) => {
+              const existe = sincronizadas.some(
+                (item) => item.nombre.toLowerCase() === actual.toLowerCase()
+              );
+              if (existe) return actual;
+              const preferida =
+                sincronizadas.find((item) => item.nombre !== 'Sin especificar') ??
+                sincronizadas[0];
+              return preferida?.nombre ?? actual;
+            });
+          }
+        } else {
+          setCatalogoCarrocerias(respaldoCarrocerias);
+        }
+      } catch {
+        if (!vigente) return;
+        setCatalogoMarcas(respaldoMarcas);
+        setCatalogoCarrocerias(respaldoCarrocerias);
+      }
+    }
+
+    void cargarCatalogosFlota();
+    return () => {
+      vigente = false;
+    };
+  }, [isOpen, busToEdit]);
+
   // Opciones de ComboBox
   const opcionesMarcas = useMemo(() => {
-    return obtenerCatalogoMarcas().map((m) => ({
+    return catalogoMarcas.map((m) => ({
       label: m.nombre,
       value: m.nombre,
       description: m.descripcion,
     }));
-  }, []);
+  }, [catalogoMarcas]);
 
   const opcionesCarrocerias = useMemo(() => {
-    return obtenerCatalogoCarrocerias().map((c) => ({
+    return catalogoCarrocerias.map((c) => ({
       label: c.nombre,
       value: c.nombre,
       description: c.descripcion,
     }));
-  }, []);
+  }, [catalogoCarrocerias]);
 
   // Navegación de pasos
   const handleSiguiente = () => {
