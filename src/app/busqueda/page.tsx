@@ -1498,39 +1498,41 @@ function BusquedaContent() {
                             </div>
                           </div>
 
-                          <div className="flex min-w-0 flex-col justify-center gap-3 p-4 sm:p-5">
-                            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(86px,0.75fr)_minmax(0,1fr)] items-center gap-2 sm:gap-4">
-                              <div className="min-w-0">
-                                <p className="text-xl font-extrabold leading-tight text-neutral-950 sm:text-2xl">
-                                  {frec.hora}
+                          <div className="flex min-w-0 flex-col justify-center gap-2.5 p-4 sm:p-5">
+                            <div className="flex min-w-0 items-center justify-between gap-3 sm:gap-4">
+                              <div className="min-w-0 shrink-0">
+                                <p className="text-lg font-extrabold leading-tight text-neutral-950 tabular-nums whitespace-nowrap sm:text-xl">
+                                  {frec.hora.length === 8 && frec.hora.endsWith(':00')
+                                    ? frec.hora.slice(0, 5)
+                                    : frec.hora}
                                 </p>
                                 <p
-                                  className="mt-0.5 truncate text-sm font-semibold text-neutral-700"
+                                  className="mt-0.5 max-w-[96px] truncate text-xs font-semibold text-neutral-700 sm:max-w-[120px] sm:text-sm"
                                   title={frec.origen}
                                 >
                                   {frec.origen}
                                 </p>
                               </div>
-                              <div className="flex flex-col items-center gap-1 text-center">
-                                <span className="text-[11px] font-medium text-neutral-500">
+                              <div className="flex min-w-[84px] flex-1 flex-col items-center gap-1 px-1 text-center">
+                                <span className="whitespace-nowrap text-[11px] font-medium text-neutral-500">
                                   {mostrarDuracionViaje(frec.duracion)}
                                 </span>
                                 <div className="relative flex w-full items-center">
-                                  <span className="h-1.5 w-1.5 rounded-full border border-brand-600 bg-white" />
+                                  <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-brand-600 bg-white" />
                                   <span className="h-px flex-1 bg-neutral-300" />
-                                  <IconBus size={15} className="shrink-0 text-brand-700 mx-1" />
+                                  <IconBus size={15} className="mx-1 shrink-0 text-brand-700" />
                                   <span className="h-px flex-1 bg-neutral-300" />
-                                  <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
+                                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600" />
                                 </div>
-                                <span className="text-[10px] text-neutral-500">
+                                <span className="whitespace-nowrap text-[10px] text-neutral-500">
                                   {esDirecto
                                     ? 'Directo'
                                     : `${paradasFrec.length} escala${paradasFrec.length === 1 ? '' : 's'}`}
                                 </span>
                               </div>
-                              <div className="min-w-0 text-right">
+                              <div className="min-w-0 shrink-0 text-right">
                                 <p
-                                  className="truncate text-lg font-extrabold leading-tight text-neutral-950 sm:text-xl"
+                                  className="max-w-[96px] truncate text-base font-extrabold leading-tight text-neutral-950 sm:max-w-[120px] sm:text-lg"
                                   title={frec.destino}
                                 >
                                   {frec.destino}
