@@ -113,30 +113,61 @@ function AuthForm() {
 
       setStatusMessage('Verificando permisos de acceso...');
 
-      let { data: usuario } = await supabase
+      const { data: usuarioById, error: errorById } = await supabase
         .from('Usuario')
         .select('*')
         .eq('id', authenticatedUser.id)
         .maybeSingle();
 
+      if (errorById) {
+        setErrorMessage(`No se pudo consultar tu perfil de usuario: ${errorById.message}`);
+        setLoading(false);
+        return;
+      }
+
+      let usuario = usuarioById;
+
       if (!usuario) {
-        const byEmail = await supabase
+        const { data: usuarioByEmail, error: errorByEmail } = await supabase
           .from('Usuario')
           .select('*')
           .eq('email', loginEmail.trim())
           .maybeSingle();
-        usuario = byEmail.data;
+
+        if (errorByEmail) {
+          setErrorMessage(`No se pudo verificar tu perfil de usuario: ${errorByEmail.message}`);
+          setLoading(false);
+          return;
+        }
+        usuario = usuarioByEmail;
       }
 
       const profile = usuario as { rol: string; activo: boolean; nombre: string; cooperativaId: string | null } | null;
 
       if (!profile) {
-        const metadata = (authenticatedUser.user_metadata || {}) as Record<string, string>;
-        const rolRecuperado: RolUsuario = 'usuario';
-        const nombreRecuperado = metadata.nombre || loginEmail.split('@')[0];
-        const cedulaRecuperada = metadata.cedula || ('SN-' + authenticatedUser.id.substring(0, 8));
+        const appMeta = (authenticatedUser.app_metadata || {}) as Record<string, unknown>;
+        const userMeta = (authenticatedUser.user_metadata || {}) as Record<string, string>;
+        const rolMeta = typeof appMeta.rol === 'string' ? appMeta.rol : userMeta.rol;
+        const esCuentaOperativa =
+          Boolean(appMeta.alta_cooperativa) ||
+          (typeof rolMeta === 'string' &&
+            ['admin', 'superadmin', 'cooperativa', 'oficinista', 'chofer', 'personal_bus'].includes(rolMeta));
 
-        const { error: autoCreateError } = await supabase.from('Usuario').upsert({
+        if (esCuentaOperativa) {
+          await supabase.auth.signOut();
+          setErrorMessage(
+            'Tu cuenta operativa no tiene su perfil sincronizado en el padrón. Solicita al administrador verificar tu asignación de cooperativa.'
+          );
+          setLoading(false);
+          return;
+        }
+
+        const rolRecuperado: RolUsuario = 'usuario';
+        const nombreRecuperado = userMeta.nombre || loginEmail.split('@')[0];
+        const cedulaRecuperada = userMeta.cedula || ('SN-' + authenticatedUser.id.substring(0, 8));
+
+        // Usar insert (nunca upsert) para garantizar que jamás se degrade un perfil operativo existente
+        const { error: autoCreateError } = await supabase.from('Usuario').insert({
           id: authenticatedUser.id,
           email: authenticatedUser.email || loginEmail,
           nombre: nombreRecuperado,
