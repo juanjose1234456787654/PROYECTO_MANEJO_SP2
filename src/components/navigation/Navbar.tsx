@@ -89,7 +89,6 @@ const NAV_ITEMS_BY_ROLE: Record<RolUsuario, NavItem[]> = {
   usuario: [
     ...PUBLIC_NAV_ITEMS,
     { label: 'Mis Boletos', href: '/pasajero' },
-    { label: 'Pagos', href: '/pagos' },
   ],
 };
 
