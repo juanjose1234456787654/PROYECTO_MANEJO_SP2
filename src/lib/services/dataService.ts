@@ -2642,6 +2642,9 @@ export const dataService = {
         aprobadoAt: new Date().toISOString(),
       };
 
+      // Persistir también el estado APROBADA en public."HojaRuta"
+      await this.guardarHojaRuta(hojaAprobada);
+
       return {
         data: { hojaAprobada, rutasPublicadas, rutasOmitidas },
         error: null,
@@ -2649,6 +2652,149 @@ export const dataService = {
     } catch (err: unknown) {
       return { data: null, error: formatError(err) };
     }
+  },
+
+  // ==========================================
+  // PERSISTENCIA DE HOJAS DE RUTA (public."HojaRuta")
+  // ==========================================
+  async guardarHojaRuta(hoja: HojaRutaGrupo): Promise<Result<HojaRutaGrupo>> {
+    const supabase = createClient();
+    const ahora = new Date().toISOString();
+    const registro = {
+      id: hoja.id,
+      cooperativaId: hoja.cooperativaId,
+      grupoBusId: hoja.grupoId,
+      grupoNombre: hoja.grupoNombre,
+      fechaInicio: hoja.fechaInicio,
+      diasProgramados: hoja.diasGenerados,
+      estado: hoja.estado,
+      programacionJson: hoja as unknown as Database['public']['Tables']['HojaRuta']['Insert']['programacionJson'],
+      updatedAt: ahora,
+    };
+
+    // Respaldo local inmediato para resiliencia ante recargas
+    if (typeof window !== 'undefined') {
+      try {
+        const key = `ecurutas_hojas_ruta_${hoja.cooperativaId}`;
+        const prevRaw = window.localStorage.getItem(key);
+        const prev: HojaRutaGrupo[] = prevRaw ? (JSON.parse(prevRaw) as HojaRutaGrupo[]) : [];
+        const filtradas = prev.filter((item) => item.id !== hoja.id);
+        window.localStorage.setItem(key, JSON.stringify([hoja, ...filtradas].slice(0, 20)));
+      } catch {
+        // Ignorar errores de cuota de almacenamiento local
+      }
+    }
+
+    try {
+      const { error } = await supabase
+        .from('HojaRuta')
+        .upsert(registro, { onConflict: 'id' });
+
+      if (error) {
+        return { data: null, error: formatError(error) };
+      }
+
+      return { data: hoja, error: null };
+    } catch (err: unknown) {
+      return { data: null, error: formatError(err) };
+    }
+  },
+
+  async getHojasRutaByCooperativa(cooperativaId: string): Promise<Result<HojaRutaGrupo[]>> {
+    const supabase = createClient();
+
+    const leerLocal = (): HojaRutaGrupo[] => {
+      if (typeof window === 'undefined') return [];
+      try {
+        const raw = window.localStorage.getItem(`ecurutas_hojas_ruta_${cooperativaId}`);
+        return raw ? (JSON.parse(raw) as HojaRutaGrupo[]) : [];
+      } catch {
+        return [];
+      }
+    };
+
+    try {
+      const { data, error } = await supabase
+        .from('HojaRuta')
+        .select('*')
+        .eq('cooperativaId', cooperativaId)
+        .order('updatedAt', { ascending: false })
+        .limit(20);
+
+      if (error) {
+        const locales = leerLocal();
+        if (locales.length > 0) {
+          return { data: locales, error: null };
+        }
+        return { data: null, error: formatError(error) };
+      }
+
+      const hojas = (data ?? [])
+        .map((row) => row.programacionJson as unknown as HojaRutaGrupo)
+        .filter((h): h is HojaRutaGrupo => Boolean(h && h.id && Array.isArray(h.dias)));
+
+      if (typeof window !== 'undefined' && hojas.length > 0) {
+        try {
+          window.localStorage.setItem(
+            `ecurutas_hojas_ruta_${cooperativaId}`,
+            JSON.stringify(hojas)
+          );
+        } catch {
+          // Ignorar errores de localStorage
+        }
+      }
+
+      return { data: hojas.length > 0 ? hojas : leerLocal(), error: null };
+    } catch (err: unknown) {
+      const locales = leerLocal();
+      if (locales.length > 0) {
+        return { data: locales, error: null };
+      }
+      return { data: null, error: formatError(err) };
+    }
+  },
+
+  async getHojaRutaActiva(
+    cooperativaId: string,
+    grupoBusId?: string
+  ): Promise<Result<HojaRutaGrupo | null>> {
+    const res = await this.getHojasRutaByCooperativa(cooperativaId);
+    if (res.error) {
+      return { data: null, error: res.error };
+    }
+    const lista = res.data ?? [];
+    if (lista.length === 0) {
+      return { data: null, error: null };
+    }
+    const coincidente = grupoBusId
+      ? lista.find((h) => h.grupoId === grupoBusId) ?? lista[0]
+      : lista[0];
+    return { data: coincidente, error: null };
+  },
+
+  async guardarEdicionHojaRuta(hoja: HojaRutaGrupo): Promise<Result<HojaRutaGrupo>> {
+    const resGuardado = await this.guardarHojaRuta(hoja);
+
+    // Si la hoja ya está APROBADA, sincronizar también los cambios de bus en la tabla Ruta
+    if (hoja.estado === 'APROBADA') {
+      const supabase = createClient();
+      try {
+        for (const dia of hoja.dias) {
+          for (const asig of dia.asignaciones) {
+            const fechaFinal = asig.fecha || dia.fecha;
+            await supabase
+              .from('Ruta')
+              .update({ busId: asig.busId })
+              .eq('frecuenciaId', asig.frecuenciaId)
+              .eq('fecha', fechaFinal);
+          }
+        }
+      } catch {
+        // Mantener guardado principal de HojaRuta sin bloquear
+      }
+    }
+
+    return resGuardado;
   },
 
   // ==========================================

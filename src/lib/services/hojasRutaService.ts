@@ -740,6 +740,135 @@ export function construirMatrizHojaRuta(
   };
 }
 
+export interface ActualizarCeldaMatrizParams {
+  hoja: HojaRutaGrupo;
+  diaFecha: string;
+  busId: string;
+  accion: 'PARADA' | 'ASIGNAR_FRECUENCIA' | 'CAMBIAR_BUS';
+  frecuencia?: FrecuenciaRow;
+  nuevoBus?: BusRow;
+  todosBusesGrupo: BusRow[];
+}
+
+/**
+ * Edita una celda individual (bus × día) en una HojaRutaGrupo:
+ * - PARADA: deja al bus en descanso reglamentario ese día.
+ * - ASIGNAR_FRECUENCIA: asigna o mueve una frecuencia a ese bus en ese día.
+ * - CAMBIAR_BUS: intercambia el bus asignado a la frecuencia actual de la celda.
+ */
+export function actualizarCeldaMatrizHojaRuta({
+  hoja,
+  diaFecha,
+  busId,
+  accion,
+  frecuencia,
+  nuevoBus,
+  todosBusesGrupo,
+}: ActualizarCeldaMatrizParams): HojaRutaGrupo {
+  const busesHabilitados = todosBusesGrupo.filter((b) => b.activo);
+
+  if (accion === 'CAMBIAR_BUS' && nuevoBus) {
+    const diaObjetivo = hoja.dias.find((d) => d.fecha === diaFecha);
+    const asigActual = diaObjetivo?.asignaciones.find((a) => a.busId === busId);
+    if (asigActual) {
+      // Permitir intercambio manteniendo compatibilidad incluso si luego se re-guarda
+      const hojaTemporal: HojaRutaGrupo = { ...hoja, estado: 'BORRADOR' };
+      const actualizada = reemplazarBusEnHojaRuta(
+        hojaTemporal,
+        diaFecha,
+        asigActual.frecuenciaId,
+        nuevoBus,
+        busesHabilitados
+      );
+      return { ...actualizada, estado: hoja.estado };
+    }
+    return hoja;
+  }
+
+  const busObj = busesHabilitados.find((b) => b.id === busId);
+
+  const nuevosDias = hoja.dias.map((dia) => {
+    if (dia.fecha !== diaFecha) return dia;
+
+    let nuevasAsignaciones = [...dia.asignaciones];
+
+    if (accion === 'PARADA') {
+      nuevasAsignaciones = nuevasAsignaciones.filter((a) => a.busId !== busId);
+    } else if (accion === 'ASIGNAR_FRECUENCIA' && frecuencia && busObj) {
+      // Quitar cualquier asignación previa de este bus o de esta misma frecuencia en el mismo día
+      const existente = nuevasAsignaciones.find((a) => a.frecuenciaId === frecuencia.id);
+      nuevasAsignaciones = nuevasAsignaciones.filter(
+        (a) => a.busId !== busId && a.frecuenciaId !== frecuencia.id
+      );
+
+      nuevasAsignaciones.push({
+        frecuenciaId: frecuencia.id,
+        fecha: dia.fecha,
+        origen: frecuencia.origen,
+        destino: frecuencia.destino,
+        hora: frecuencia.hora,
+        precio: frecuencia.precioBase,
+        duracionEstimada: frecuencia.duracion ?? null,
+        busId: busObj.id,
+        numeroBus: busObj.numero,
+        placa: busObj.placa,
+        capacidad: busObj.capacidad,
+        choferId: existente?.choferId ?? null,
+        nombreChofer: existente?.nombreChofer ?? null,
+        editadoManual: true,
+      });
+
+      nuevasAsignaciones.sort((a, b) =>
+        `${a.hora}-${a.origen}-${a.destino}`.localeCompare(`${b.hora}-${b.origen}-${b.destino}`)
+      );
+    }
+
+    const busesAsignadosIds = new Set(nuevasAsignaciones.map((a) => a.busId));
+    const nuevosBusesEnParada = busesHabilitados
+      .filter((b) => !busesAsignadosIds.has(b.id))
+      .map((b) => ({ busId: b.id, numeroBus: b.numero, placa: b.placa }));
+
+    return {
+      ...dia,
+      asignaciones: nuevasAsignaciones,
+      busesEnParada: nuevosBusesEnParada,
+    };
+  });
+
+  return {
+    ...hoja,
+    dias: nuevosDias,
+  };
+}
+
+/**
+ * Valida tras ediciones manuales si cada bus activo mantiene al menos
+ * MIN_DIAS_PARADA_POR_CICLO (2) días de parada cuando se programa un ciclo completo.
+ */
+export function validarDescansoCicloHoja(
+  hoja: HojaRutaGrupo,
+  busesGrupo: BusRow[]
+): { ok: boolean; alertas: string[] } {
+  const busesActivos = busesGrupo.filter((b) => b.activo);
+  if (busesActivos.length === 0 || hoja.dias.length < busesActivos.length) {
+    return { ok: true, alertas: [] };
+  }
+
+  const alertas: string[] = [];
+  for (const bus of busesActivos) {
+    const diasEnParada = hoja.dias.filter(
+      (d) => !d.asignaciones.some((a) => a.busId === bus.id)
+    ).length;
+    if (diasEnParada < MIN_DIAS_PARADA_POR_CICLO) {
+      alertas.push(
+        `Disco #${bus.numero} (${bus.placa}) tiene solo ${diasEnParada} día(s) de parada en el ciclo (mínimo reglamentario ANT: ${MIN_DIAS_PARADA_POR_CICLO}).`
+      );
+    }
+  }
+
+  return { ok: alertas.length === 0, alertas };
+}
+
 /**
  * Permite modificar manualmente origen, destino, hora y fecha de una asignación
  * en estado BORRADOR antes de aprobar la hoja de ruta.
