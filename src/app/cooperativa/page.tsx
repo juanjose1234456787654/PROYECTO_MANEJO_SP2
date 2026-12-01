@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { PerfilCooperativa } from './PerfilCooperativa';
-import { dataService } from '@/lib/services/dataService';
+import { dataService, parsearDuracionAMinutos } from '@/lib/services/dataService';
+import { mostrarDuracionViaje } from '@/modules/busqueda';
 import {
   generarHojaRutaPorGrupo,
   reemplazarBusEnHojaRuta,
@@ -372,6 +373,16 @@ export default function CooperativaPage() {
       return;
     }
 
+    const duracionTexto = frecDuracion.trim() || '150';
+    const duracionParseada = parsearDuracionAMinutos(duracionTexto);
+    if (duracionParseada.error || duracionParseada.minutos === null) {
+      setFrecError(
+        duracionParseada.error ||
+          'Formato de duración inválido. Usa minutos enteros (ej. 450) o expresiones como 7h 30m, 7h, 45m o 07:30.'
+      );
+      return;
+    }
+
     setSavingFrec(true);
     try {
       const res = await dataService.insertFrecuencia({
@@ -384,7 +395,7 @@ export default function CooperativaPage() {
         hora: frecHora,
         tipoViaje: 'Directo Interprovincial',
         activa: true,
-        duracion: frecDuracion.trim() || '2h 30m',
+        duracion: String(duracionParseada.minutos),
         precioBase: precioNumerico,
         preciosPorTramo: null,
       });
@@ -1072,7 +1083,7 @@ export default function CooperativaPage() {
                       {frec.origen} ➔ {frec.destino}
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      Salida diaria: <strong className="text-neutral-900">{frec.hora}</strong> (Duración: {frec.duracion})
+                      Salida diaria: <strong className="text-neutral-900">{frec.hora}</strong> (Duración: {mostrarDuracionViaje(frec.duracion)})
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="pt-3 space-y-3">
@@ -1688,11 +1699,30 @@ export default function CooperativaPage() {
                   <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">Duración Estimada</label>
                   <input
                     type="text"
-                    placeholder="Ej: 2h 30m"
+                    placeholder="Ej: 7h 30m, 450 o 07:30"
                     value={frecDuracion}
                     onChange={(e) => setFrecDuracion(e.target.value)}
                     className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2"
                   />
+                  {(() => {
+                    const preview = parsearDuracionAMinutos(frecDuracion);
+                    if (!frecDuracion.trim()) {
+                      return (
+                        <p className="mt-1 text-[10px] text-neutral-400">
+                          Acepta minutos (450) o 7h 30m, 7h, 45m, 07:30.
+                        </p>
+                      );
+                    }
+                    return preview.error ? (
+                      <p className="mt-1 text-[10px] font-semibold text-red-600">
+                        {preview.error}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[10px] font-semibold text-emerald-700">
+                        Se guardará como {preview.minutos} min.
+                      </p>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">Grupo (Hojas de Ruta)</label>

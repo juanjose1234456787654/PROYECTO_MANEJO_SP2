@@ -441,6 +441,91 @@ function normalizarBus(row: BusRow): BusRow {
  * Servicio centralizado de acceso a datos conectado directamente a Supabase (PostgreSQL)
  * con tipado estricto y patrón uniforme Result<T>.
  */
+/**
+ * Normaliza una duración ingresada como minutos enteros (`450`) o texto
+ * (`7h 30m`, `7h`, `45m`, `45 min`, `07:30`) a un entero positivo en minutos
+ * compatible con la columna `INTEGER` `Frecuencia.duracion` en Supabase.
+ */
+export function parsearDuracionAMinutos(
+  valor: string | number | null | undefined
+): { minutos: number | null; error?: string } {
+  if (valor === null || valor === undefined) {
+    return { minutos: null };
+  }
+
+  if (typeof valor === 'number') {
+    if (!Number.isFinite(valor) || !Number.isInteger(valor) || valor <= 0) {
+      return {
+        minutos: null,
+        error:
+          'Formato de duración inválido. Usa minutos enteros mayores a 0 (ej. 450) o expresiones como 7h 30m, 7h, 45m o 07:30.',
+      };
+    }
+    return { minutos: valor };
+  }
+
+  const limpio = valor.trim().toLowerCase();
+  if (!limpio) {
+    return { minutos: null };
+  }
+
+  // 1. Minutos enteros directos: "450"
+  if (/^\d+$/.test(limpio)) {
+    const mins = Number.parseInt(limpio, 10);
+    if (mins <= 0) {
+      return {
+        minutos: null,
+        error: 'La duración estimada debe ser mayor a 0 minutos.',
+      };
+    }
+    return { minutos: mins };
+  }
+
+  // 2. Formato reloj HH:MM: "07:30", "2:15"
+  const matchReloj = limpio.match(/^(\d{1,2}):(\d{1,2})$/);
+  if (matchReloj) {
+    const horas = Number.parseInt(matchReloj[1], 10);
+    const mins = Number.parseInt(matchReloj[2], 10);
+    if (mins >= 60) {
+      return {
+        minutos: null,
+        error: 'Formato HH:MM inválido: los minutos deben estar entre 00 y 59 (ej. 07:30).',
+      };
+    }
+    const total = horas * 60 + mins;
+    if (total <= 0) {
+      return {
+        minutos: null,
+        error: 'La duración estimada debe ser mayor a 0 minutos.',
+      };
+    }
+    return { minutos: total };
+  }
+
+  // 3. Expresiones tipo "7h 30m", "7h30m", "7h", "45m", "45 min", "2 horas 30 minutos"
+  const matchHumano = limpio.match(
+    /^(?:(\d+)\s*(?:h|hr|hrs|hora|horas))?\s*(?:(\d+)\s*(?:m|min|mins|minuto|minutos))?$/
+  );
+  if (matchHumano && (matchHumano[1] !== undefined || matchHumano[2] !== undefined)) {
+    const horas = matchHumano[1] ? Number.parseInt(matchHumano[1], 10) : 0;
+    const mins = matchHumano[2] ? Number.parseInt(matchHumano[2], 10) : 0;
+    const total = horas * 60 + mins;
+    if (total <= 0) {
+      return {
+        minutos: null,
+        error: 'La duración estimada debe ser mayor a 0 minutos.',
+      };
+    }
+    return { minutos: total };
+  }
+
+  return {
+    minutos: null,
+    error:
+      'Formato de duración inválido. Usa minutos enteros (ej. 450) o expresiones como 7h 30m, 7h, 45m o 07:30.',
+  };
+}
+
 export const dataService = {
   // ==========================================
   // CONFIGURACIÓN APP ("ConfiguracionApp")
@@ -1060,10 +1145,17 @@ export const dataService = {
       return { data: null, error: 'La tarifa base debe ser un monto mayor a $0.00.' };
     }
 
+    const duracionNormalizada = parsearDuracionAMinutos(frec.duracion);
+    if (duracionNormalizada.error) {
+      return { data: null, error: duracionNormalizada.error };
+    }
+
     const newFrec: FrecuenciaRow = {
       ...frec,
       origen: origenLimpio,
       destino: destinoLimpio,
+      // La columna `Frecuencia.duracion` en Supabase es INTEGER (minutos)
+      duracion: duracionNormalizada.minutos as unknown as string | null,
       id: `frec-${Date.now()}`,
     };
     try {
