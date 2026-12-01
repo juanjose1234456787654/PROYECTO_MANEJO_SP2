@@ -1048,18 +1048,40 @@ export const dataService = {
 
   async insertFrecuencia(frec: Omit<FrecuenciaRow, 'id'>): Promise<Result<FrecuenciaRow>> {
     const supabase = createClient();
+    const origenLimpio = frec.origen.trim();
+    const destinoLimpio = frec.destino.trim();
+    if (!origenLimpio || !destinoLimpio) {
+      return { data: null, error: 'El origen y el destino de la frecuencia son obligatorios.' };
+    }
+    if (origenLimpio.toLowerCase() === destinoLimpio.toLowerCase()) {
+      return { data: null, error: 'El origen y el destino no pueden ser la misma ciudad.' };
+    }
+    if (!Number.isFinite(frec.precioBase) || frec.precioBase <= 0) {
+      return { data: null, error: 'La tarifa base debe ser un monto mayor a $0.00.' };
+    }
+
     const newFrec: FrecuenciaRow = {
       ...frec,
+      origen: origenLimpio,
+      destino: destinoLimpio,
       id: `frec-${Date.now()}`,
     };
     try {
+      // Si se asigna a un GrupoBus al crear, asegurar primero su espejo en GrupoFrecuencia (FK)
+      if (newFrec.grupoFrecuenciaId) {
+        const espejo = await this.asegurarGrupoFrecuenciaEspejo(newFrec.grupoFrecuenciaId);
+        if (espejo.error) {
+          return { data: null, error: espejo.error };
+        }
+      }
+
       const { data, error } = await supabase
         .from('Frecuencia')
         .insert(newFrec)
         .select()
         .single();
 
-      if (error) return { data: null, error: error.message };
+      if (error) return { data: null, error: formatError(error) };
       return { data: data as FrecuenciaRow, error: null };
     } catch (err: unknown) {
       return { data: null, error: formatError(err) };
@@ -2366,6 +2388,62 @@ export const dataService = {
     }
   },
 
+  /**
+   * Garantiza que un ID de GrupoBus exista también en GrupoFrecuencia para
+   * satisfacer la clave foránea Frecuencia.grupoFrecuenciaId -> GrupoFrecuencia.id.
+   */
+  async asegurarGrupoFrecuenciaEspejo(grupoId: string): Promise<Result<null>> {
+    const supabase = createClient();
+    try {
+      const { data: existente } = await supabase
+        .from('GrupoFrecuencia')
+        .select('id')
+        .eq('id', grupoId)
+        .maybeSingle();
+
+      if (existente?.id) {
+        return { data: null, error: null };
+      }
+
+      const { data: grupoBus, error: errBus } = await supabase
+        .from('GrupoBus')
+        .select('id, nombre, descripcion')
+        .eq('id', grupoId)
+        .maybeSingle();
+
+      if (errBus || !grupoBus) {
+        return {
+          data: null,
+          error:
+            errBus?.message ||
+            'El grupo seleccionado no existe en GrupoBus para sincronizar con GrupoFrecuencia.',
+        };
+      }
+
+      const { error: errUpsert } = await supabase
+        .from('GrupoFrecuencia')
+        .upsert(
+          {
+            id: grupoBus.id,
+            nombre: grupoBus.nombre,
+            descripcion: grupoBus.descripcion,
+          },
+          { onConflict: 'id' }
+        );
+
+      if (errUpsert) {
+        return {
+          data: null,
+          error: `No se pudo sincronizar el grupo en GrupoFrecuencia: ${formatError(errUpsert)}`,
+        };
+      }
+
+      return { data: null, error: null };
+    } catch (err: unknown) {
+      return { data: null, error: formatError(err) };
+    }
+  },
+
   async asignarBusAGrupo(busId: string, grupoId: string | null): Promise<Result<BusRow>> {
     return this.patchBus(busId, { grupoBusId: grupoId });
   },
@@ -2376,6 +2454,13 @@ export const dataService = {
   ): Promise<Result<FrecuenciaRow>> {
     const supabase = createClient();
     try {
+      if (grupoId) {
+        const espejo = await this.asegurarGrupoFrecuenciaEspejo(grupoId);
+        if (espejo.error) {
+          return { data: null, error: espejo.error };
+        }
+      }
+
       const { data, error } = await supabase
         .from('Frecuencia')
         .update({ grupoFrecuenciaId: grupoId })
