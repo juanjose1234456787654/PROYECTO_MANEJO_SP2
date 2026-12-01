@@ -63,8 +63,11 @@ function BusquedaContent() {
   const [paradas, setParadas] = useState<ParadaFrecuenciaRow[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Estado del panel colapsable en móvil
+  // Estados de paneles colapsables para mantener una interfaz limpia
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+  const [mostrarGaleriaFlota, setMostrarGaleriaFlota] = useState(false);
+  const [mostrarFiltrosAvanzados, setMostrarFiltrosAvanzados] = useState(false);
+  const [mostrarDescuentoAnt, setMostrarDescuentoAnt] = useState(false);
 
   // Estados de los 4 filtros avanzados + ruta/fecha/pasajeros inicializados desde searchParams
   const [origenFiltro, setOrigenFiltro] = useState(() => searchParams.get('origen') || '');
@@ -978,49 +981,47 @@ function BusquedaContent() {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-neutral-200 pb-5">
+    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+      <header className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3 border-b border-neutral-200/80 pb-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight">
-              Búsqueda de Frecuencias y Paradas Intermedias
-            </h1>
-            <Badge variant="success">Operación Autorizada ANT</Badge>
-
-          </div>
-          <p className="text-xs sm:text-sm text-neutral-600 mt-1">
-            Consulta horarios de salida, paradas intermedias en ruta y disponibilidad de asientos por unidad.
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 tracking-tight">
+            {esTaquilla ? 'Taquilla Directa de Frecuencias' : 'Horarios y Frecuencias'}
+          </h1>
+          <p className="text-xs sm:text-sm text-neutral-500 mt-1">
+            Consulta salidas disponibles, elige tus asientos y reserva con tarifa oficial ANT.
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMostrarGaleriaFlota((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 hover:border-brand-300 hover:text-brand-700 transition-colors"
+          >
+            <IconBus size={14} />
+            <span>{mostrarGaleriaFlota || coopFiltro ? 'Ocultar galería de flota' : 'Ver flota por cooperativa'}</span>
+          </button>
           <Link href="/pasajero">
             <Button variant="outline" size="sm">
-              Casillero de Boletos
-            </Button>
-          </Link>
-          <Link href="/login">
-            <Button variant="primary" size="sm">
-              Iniciar Sesión
+              Mis boletos
             </Button>
           </Link>
         </div>
       </header>
 
       {/* Botón de alternancia de filtros en móvil (Responsive Mobile Toggle) */}
-      <div className="lg:hidden flex items-center justify-between bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-sm">
+      <div className="lg:hidden flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-neutral-200/90">
         <button
           type="button"
           onClick={() => setIsMobileFiltersOpen(!isMobileFiltersOpen)}
           aria-expanded={isMobileFiltersOpen}
           aria-controls="panel-filtros-avanzados"
           aria-label="Alternar panel lateral de filtros avanzados"
-          className="flex items-center gap-2 text-sm font-bold text-brand-900 hover:text-brand-700 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 rounded-lg px-2 py-1"
+          className="flex items-center gap-2 text-sm font-semibold text-neutral-900 hover:text-brand-700 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 rounded-lg"
         >
-
-          <span>{isMobileFiltersOpen ? 'Ocultar Filtros' : 'Filtros Avanzados'}</span>
+          <span>{isMobileFiltersOpen ? 'Ocultar filtros' : 'Filtrar búsqueda'}</span>
           {conteoActivos > 0 && (
-            <span className="bg-brand-600 text-white text-xs px-2 py-0.5 rounded-full font-bold">
-              {conteoActivos} activo{conteoActivos > 1 ? 's' : ''}
+            <span className="bg-brand-600 text-white text-[11px] px-2 py-0.5 rounded-full font-bold">
+              {conteoActivos}
             </span>
           )}
         </button>
@@ -1029,9 +1030,9 @@ function BusquedaContent() {
           <button
             type="button"
             onClick={handleLimpiarFiltros}
-            className="text-xs text-brand-600 hover:text-brand-800 font-semibold underline focus:outline-none focus:ring-2 focus:ring-brand-500 rounded px-1"
+            className="text-xs text-brand-700 hover:text-brand-900 font-semibold hover:underline"
           >
-            Limpiar filtros
+            Limpiar
           </button>
         )}
       </div>
@@ -1039,49 +1040,41 @@ function BusquedaContent() {
         <aside
           id="panel-filtros-avanzados"
           aria-label="Panel lateral de filtros avanzados"
-          className={`w-full lg:w-80 xl:w-88 flex-shrink-0 bg-white rounded-2xl border border-neutral-200 shadow-sm p-5 space-y-5 lg:sticky lg:top-4 transition-all duration-300 ${isMobileFiltersOpen ? 'block' : 'hidden lg:block'
-            }`}
+          className={`w-full lg:w-72 xl:w-80 flex-shrink-0 bg-white rounded-2xl border border-neutral-200/90 p-5 space-y-5 lg:sticky lg:top-20 transition-all ${
+            isMobileFiltersOpen ? 'block' : 'hidden lg:block'
+          }`}
         >
           <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
-            <div className="flex items-center gap-2">
-
-              <h2 className="text-base font-extrabold text-neutral-900 tracking-tight">
-                Filtros de Búsqueda
-              </h2>
-            </div>
-            {conteoActivos > 0 ? (
+            <h2 className="text-sm font-bold text-neutral-900">
+              Filtros de viaje
+            </h2>
+            {conteoActivos > 0 && (
               <button
                 type="button"
                 onClick={handleLimpiarFiltros}
-                className="text-xs text-brand-700 hover:text-brand-900 font-bold hover:underline focus:outline-none focus:ring-2 focus:ring-brand-500 rounded"
+                className="text-xs text-brand-700 hover:text-brand-900 font-semibold hover:underline focus:outline-none focus:ring-2 focus:ring-brand-500 rounded"
               >
                 Limpiar todo
               </button>
-            ) : (
-              <span className="text-[11px] text-neutral-600 font-medium">Todos activos</span>
             )}
           </div>
 
-          {/* Sección 1: Ruta y Fecha */}
+          {/* Sección 1: Ruta, Fecha y Pasajeros */}
           <div className="space-y-3.5">
-            <span className="text-[11px] font-black uppercase tracking-wider text-brand-900 block">
-              1. Itinerario y Fecha
-            </span>
-
             <div>
               <label
                 htmlFor="filtro-origen"
-                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
+                className="block text-xs font-medium text-neutral-600 mb-1"
               >
-                Ciudad Origen / Escala
+                Origen o escala
               </label>
               <select
                 id="filtro-origen"
                 value={origenFiltro}
                 onChange={(e) => handleOrigenChange(e.target.value)}
-                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
+                className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-neutral-50/70 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium text-neutral-900"
               >
-                <option value="">Todas las ciudades de origen</option>
+                <option value="">Todas las ciudades</option>
                 {todasCiudades.map((c) => (
                   <option key={`orig-${c}`} value={c}>
                     {c}
@@ -1093,17 +1086,17 @@ function BusquedaContent() {
             <div>
               <label
                 htmlFor="filtro-destino"
-                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
+                className="block text-xs font-medium text-neutral-600 mb-1"
               >
-                Ciudad Destino / Escala
+                Destino o escala
               </label>
               <select
                 id="filtro-destino"
                 value={destinoFiltro}
                 onChange={(e) => handleDestinoChange(e.target.value)}
-                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
+                className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-neutral-50/70 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium text-neutral-900"
               >
-                <option value="">Todas las ciudades de destino</option>
+                <option value="">Todas las ciudades</option>
                 {todasCiudades.map((c) => (
                   <option key={`dest-${c}`} value={c}>
                     {c}
@@ -1112,166 +1105,167 @@ function BusquedaContent() {
               </select>
             </div>
 
-            <div>
-              <label
-                htmlFor="filtro-fecha"
-                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
-              >
-                Fecha de Viaje
-              </label>
-              <input
-                type="date"
-                id="filtro-fecha"
-                value={fechaFiltro}
-                onChange={(e) => handleFechaChange(e.target.value)}
-                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
-              />
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3.5">
+              <div>
+                <label
+                  htmlFor="filtro-fecha"
+                  className="block text-xs font-medium text-neutral-600 mb-1"
+                >
+                  Fecha de viaje
+                </label>
+                <input
+                  type="date"
+                  id="filtro-fecha"
+                  value={fechaFiltro}
+                  onChange={(e) => handleFechaChange(e.target.value)}
+                  className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-neutral-50/70 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium text-neutral-900"
+                />
+              </div>
 
-            <div>
-              <label
-                htmlFor="filtro-pasajeros"
-                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
-              >
-                Pasajeros (1 a 6)
-              </label>
-              <select
-                id="filtro-pasajeros"
-                value={pasajerosFiltro}
-                onChange={(e) => handlePasajerosChange(Number(e.target.value))}
-                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
-              >
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <option key={`pas-${n}`} value={n}>
-                    {n} pasajero{n === 1 ? '' : 's'}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Divisor de Filtros Avanzados (Issue #17) */}
-          <div className="border-t border-neutral-100 pt-3.5 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-brand-900 block">
-                2. Filtros Avanzados
-              </span>
-              <span className="text-[10px] bg-brand-50 text-brand-800 font-bold px-2 py-0.5 rounded border border-brand-200">
-                Issue #17
-              </span>
-            </div>
-
-            {/* 1. Filtro: Cooperativa (<select> desde dataService) */}
-            <div>
-              <label
-                htmlFor="filtro-cooperativa"
-                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
-              >
-                Cooperativa de Transporte
-              </label>
-              <select
-                id="filtro-cooperativa"
-                value={coopFiltro}
-                onChange={(e) => handleCoopChange(e.target.value)}
-                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
-              >
-                <option value="">Todas las cooperativas</option>
-                {cooperativas.map((co) => (
-                  <option key={co.id} value={co.id}>
-                    {co.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* 2. Filtro: Tipo de Asiento (Normal / VIP basado en asientosVIP de Bus) */}
-            <div>
-              <label
-                htmlFor="filtro-tipo-asiento"
-                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
-              >
-                Tipo de Asiento (Resolución ANT)
-              </label>
-              <select
-                id="filtro-tipo-asiento"
-                value={tipoAsientoFiltro}
-                onChange={(e) => handleTipoAsientoChange(e.target.value as TipoAsientoFiltro)}
-                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
-              >
-                <option value="todos">Todos los tipos de asiento</option>
-                <option value="normal">Normal (Estándar)</option>
-                <option value="vip">VIP (+25% resolución ANT)</option>
-              </select>
-            </div>
-
-            {/* 3. Filtro: Chasis o Carrocería (marcas de Bus: Hino, Mercedes-Benz, Yutong, etc.) */}
-            <div>
-              <label
-                htmlFor="filtro-chasis-carroceria"
-                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
-              >
-                Chasis o Carrocería
-              </label>
-              <select
-                id="filtro-chasis-carroceria"
-                value={chasisFiltro}
-                onChange={(e) => handleChasisChange(e.target.value)}
-                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
-              >
-                <option value="">Todos los chasis / carrocerías</option>
-                {marcasDisponibles.map((marca) => (
-                  <option key={`m-${marca}`} value={marca}>
-                    {marca}
-                  </option>
-                ))}
-              </select>
-
-              {/* Entrada de texto complementaria para búsqueda libre de modelo/carrocería */}
-              <input
-                type="text"
-                value={chasisFiltro}
-                onChange={(e) => handleChasisChange(e.target.value)}
-                placeholder="O escribe marca (ej: Hino, Yutong...)"
-                aria-label="Buscar chasis o carrocería por texto"
-                className="mt-1.5 w-full text-xs border border-neutral-200 rounded-lg px-3 py-1.5 bg-white placeholder-neutral-400 focus:ring-2 focus:ring-brand-500"
-              />
-            </div>
-
-            {/* 4. Filtro: Tipo de Viaje (Directo / Con paradas intermedias de Frecuencia) */}
-            <div>
-              <label
-                htmlFor="filtro-tipo-viaje"
-                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
-              >
-                Tipo de Viaje (Modalidad)
-              </label>
-              <select
-                id="filtro-tipo-viaje"
-                value={tipoViajeFiltro}
-                onChange={(e) => handleTipoViajeChange(e.target.value as TipoViajeFiltro)}
-                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
-              >
-                <option value="todos">Todos los tipos de viaje</option>
-                <option value="directo">Directo (Sin escalas)</option>
-                <option value="con_paradas">Con paradas intermedias</option>
-              </select>
+              <div>
+                <label
+                  htmlFor="filtro-pasajeros"
+                  className="block text-xs font-medium text-neutral-600 mb-1"
+                >
+                  Pasajeros
+                </label>
+                <select
+                  id="filtro-pasajeros"
+                  value={pasajerosFiltro}
+                  onChange={(e) => handlePasajerosChange(Number(e.target.value))}
+                  className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-neutral-50/70 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium text-neutral-900"
+                >
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <option key={`pas-${n}`} value={n}>
+                      {n} pasajero{n === 1 ? '' : 's'}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
-          {/* Pie del Panel: Acciones */}
-          <div className="border-t border-neutral-100 pt-3.5 space-y-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleLimpiarFiltros}
-              className="w-full font-bold text-xs"
-            >
-              Limpiar filtros
-            </Button>
-            <p className="text-[11px] text-neutral-600 text-center font-medium">
-              Mostrando {filteredFrecuencias.length} de {frecuencias.length} frecuencias
-            </p>
-          </div>
+          {/* Sección 2: Filtros Avanzados colapsables */}
+          {(() => {
+            const hayAvanzadoActivo = Boolean(
+              coopFiltro || tipoAsientoFiltro !== 'todos' || chasisFiltro || tipoViajeFiltro !== 'todos'
+            );
+            const avanzadoAbierto = mostrarFiltrosAvanzados || hayAvanzadoActivo;
+            return (
+              <div className="border-t border-neutral-100 pt-4 space-y-3.5">
+                <button
+                  type="button"
+                  onClick={() => setMostrarFiltrosAvanzados((prev) => !prev)}
+                  aria-expanded={avanzadoAbierto}
+                  className="w-full flex items-center justify-between text-xs font-semibold text-neutral-700 hover:text-brand-700 transition-colors"
+                >
+                  <span>Filtros avanzados</span>
+                  <span className="text-neutral-400 text-sm leading-none">
+                    {avanzadoAbierto ? '−' : '+'}
+                  </span>
+                </button>
+
+                {avanzadoAbierto && (
+                  <div className="space-y-3.5 pt-1">
+                    <div>
+                      <label
+                        htmlFor="filtro-cooperativa"
+                        className="block text-xs font-medium text-neutral-600 mb-1"
+                      >
+                        Cooperativa
+                      </label>
+                      <select
+                        id="filtro-cooperativa"
+                        value={coopFiltro}
+                        onChange={(e) => handleCoopChange(e.target.value)}
+                        className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-neutral-50/70 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium text-neutral-900"
+                      >
+                        <option value="">Todas las cooperativas</option>
+                        {cooperativas.map((co) => (
+                          <option key={co.id} value={co.id}>
+                            {co.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="filtro-tipo-asiento"
+                        className="block text-xs font-medium text-neutral-600 mb-1"
+                      >
+                        Tipo de asiento
+                      </label>
+                      <select
+                        id="filtro-tipo-asiento"
+                        value={tipoAsientoFiltro}
+                        onChange={(e) => handleTipoAsientoChange(e.target.value as TipoAsientoFiltro)}
+                        className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-neutral-50/70 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium text-neutral-900"
+                      >
+                        <option value="todos">Todos los asientos</option>
+                        <option value="normal">Normal (Estándar)</option>
+                        <option value="vip">VIP (+25% ANT)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="filtro-chasis-carroceria"
+                        className="block text-xs font-medium text-neutral-600 mb-1"
+                      >
+                        Chasis o carrocería
+                      </label>
+                      <select
+                        id="filtro-chasis-carroceria"
+                        value={chasisFiltro}
+                        onChange={(e) => handleChasisChange(e.target.value)}
+                        className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-neutral-50/70 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium text-neutral-900"
+                      >
+                        <option value="">Todos los chasis</option>
+                        {marcasDisponibles.map((marca) => (
+                          <option key={`m-${marca}`} value={marca}>
+                            {marca}
+                          </option>
+                        ))}
+                      </select>
+
+                      <input
+                        type="text"
+                        value={chasisFiltro}
+                        onChange={(e) => handleChasisChange(e.target.value)}
+                        placeholder="Buscar marca o carrocería..."
+                        aria-label="Buscar chasis o carrocería por texto"
+                        className="mt-1.5 w-full text-xs border border-neutral-200 rounded-xl px-3 py-1.5 bg-white placeholder-neutral-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="filtro-tipo-viaje"
+                        className="block text-xs font-medium text-neutral-600 mb-1"
+                      >
+                        Modalidad de viaje
+                      </label>
+                      <select
+                        id="filtro-tipo-viaje"
+                        value={tipoViajeFiltro}
+                        onChange={(e) => handleTipoViajeChange(e.target.value as TipoViajeFiltro)}
+                        className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-neutral-50/70 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium text-neutral-900"
+                      >
+                        <option value="todos">Todos los viajes</option>
+                        <option value="directo">Directo (Sin escalas)</option>
+                        <option value="con_paradas">Con paradas intermedias</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          <p className="text-[11px] text-neutral-500 border-t border-neutral-100 pt-3">
+            Mostrando <strong className="text-neutral-800">{filteredFrecuencias.length}</strong> de {frecuencias.length} frecuencias
+          </p>
         </aside>
         {/* CATÁLOGO DE RESULTADOS Y FRECUENCIAS */}
         <section className="flex-1 min-w-0 w-full space-y-4">
@@ -1389,64 +1383,66 @@ function BusquedaContent() {
             </div>
           ) : (
             <>
-              {/* Galería de Flota de Buses por Cooperativa (Arriba del listado de frecuencias) */}
-              <GaleriaFlota
-                cooperativas={cooperativas}
-                buses={buses}
-                frecuencias={frecuencias}
-                cooperativaSeleccionadaId={coopFiltro}
-                onSelectCooperativa={handleCoopChange}
-              />
+              {/* Galería de Flota (visible al filtrar cooperativa o al pulsar "Ver flota por cooperativa") */}
+              {(mostrarGaleriaFlota || Boolean(coopFiltro)) && (
+                <GaleriaFlota
+                  cooperativas={cooperativas}
+                  buses={buses}
+                  frecuencias={frecuencias}
+                  cooperativaSeleccionadaId={coopFiltro}
+                  onSelectCooperativa={handleCoopChange}
+                />
+              )}
 
               {/* Contador de resultados filtrados */}
-              <div className="flex items-center justify-between px-1 pt-1">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
-                  Itinerarios y Horarios Disponibles
-                </span>
-                <span className="text-xs font-semibold text-neutral-600 bg-neutral-100 px-2.5 py-1 rounded-full border border-neutral-200">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-semibold text-neutral-600">
                   {loadingDisponibilidad
-                    ? 'Comprobando asientos…'
-                    : `${resultadosDisponibles.length} de ${frecuencias.length} frecuencia${frecuencias.length === 1 ? '' : 's'}`}
+                    ? 'Comprobando disponibilidad…'
+                    : `${resultadosDisponibles.length} salida${resultadosDisponibles.length === 1 ? '' : 's'} disponible${resultadosDisponibles.length === 1 ? '' : 's'} para ${pasajerosFiltro} pasajero${pasajerosFiltro === 1 ? '' : 's'}`}
+                </span>
+                <span className="text-xs text-neutral-400">
+                  {fechaFiltro}
                 </span>
               </div>
 
               {loadingDisponibilidad ? (
                 <div
                   role="status"
-                  className="rounded-2xl border border-neutral-200 bg-white py-10 text-center text-sm text-neutral-600"
+                  className="rounded-2xl border border-neutral-200/90 bg-white py-10 text-center text-sm text-neutral-500"
                 >
-                  Verificando rutas programadas y asientos disponibles para {pasajerosFiltro} pasajero{pasajerosFiltro === 1 ? '' : 's'}…
+                  Verificando rutas programadas y asientos disponibles…
                 </div>
               ) : resultadosDisponibles.length === 0 ? (
                 /* ======================================================== */
                 /* ESTADO VACÍO ("Sin resultados para este filtro") */
                 /* ======================================================== */
-                <div className="bg-white p-12 text-center rounded-2xl border-2 border-dashed border-neutral-300 space-y-4">
-                  <div className="w-16 h-16 bg-brand-50 text-brand-600 rounded-full flex items-center justify-center mx-auto text-3xl">
-                    <IconBus size={28} />
+                <div className="bg-white p-10 text-center rounded-2xl border border-dashed border-neutral-300 space-y-3">
+                  <div className="w-14 h-14 bg-brand-50 text-brand-600 rounded-2xl flex items-center justify-center mx-auto">
+                    <IconBus size={24} />
                   </div>
                   <div>
-                    <h3 className="text-xl font-black text-neutral-900">
+                    <h3 className="text-lg font-bold text-neutral-900">
                       Sin resultados para este filtro
                     </h3>
                     <p className="text-sm text-neutral-500 max-w-md mx-auto mt-1">
-                      No se encontraron itinerarios con {pasajerosFiltro} asiento{pasajerosFiltro === 1 ? '' : 's'} disponible{pasajerosFiltro === 1 ? '' : 's'} que coincidan con los filtros seleccionados. Intenta ajustar la cooperativa, el número de pasajeros, el tipo de asiento o el tipo de viaje.
+                      No encontramos itinerarios con {pasajerosFiltro} asiento{pasajerosFiltro === 1 ? '' : 's'} disponible{pasajerosFiltro === 1 ? '' : 's'}. Prueba ajustando el origen, destino o filtros.
                     </p>
                   </div>
-                  <div className="pt-2">
+                  <div className="pt-1">
                     <Button
                       variant="primary"
                       size="sm"
                       onClick={handleLimpiarFiltros}
-                      className="font-bold"
+                      className="font-semibold"
                     >
                       Limpiar filtros
                     </Button>
                   </div>
                 </div>
               ) : (
-                /* Franjas horizontales de frecuencias con detalles desplegables (ECU-4 + RFC-005) */
-                <div className="flex flex-col gap-4">
+                /* Franjas horizontales limpias de frecuencias con detalles desplegables (ECU-4 + RFC-005) */
+                <div className="flex flex-col gap-3.5">
                   {resultadosDisponibles.map((frec) => {
                     const coop = getCoop(frec.cooperativaId);
                     const paradasFrec = paradas.filter((p) => p.frecuenciaId === frec.id);
@@ -1471,128 +1467,106 @@ function BusquedaContent() {
                     return (
                       <Card
                         key={frec.id}
-                        className={`overflow-hidden rounded-2xl shadow-card transition hover:shadow-float ${
+                        className={`overflow-hidden rounded-2xl bg-white transition-all hover:shadow-md ${
                           esDestacada
-                            ? 'border-2 border-amber-400 ring-2 ring-amber-200/60'
-                            : 'border border-neutral-200 hover:border-brand-200'
+                            ? 'border-2 border-amber-400/90 shadow-sm'
+                            : 'border border-neutral-200/90 hover:border-neutral-300'
                         }`}
                       >
-                        <div className="grid grid-cols-1 gap-px bg-neutral-100 lg:grid-cols-2 2xl:grid-cols-[minmax(180px,0.85fr)_minmax(330px,1.8fr)_minmax(150px,0.85fr)_minmax(175px,1fr)]">
-                          <div className="flex min-w-0 items-center gap-3 border-b border-neutral-100 bg-neutral-50 p-4 lg:flex-col lg:items-start lg:justify-center lg:border-b-0 lg:border-r">
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-brand-700 shadow-sm ring-1 ring-neutral-200">
-                              <IconBus size={25} />
+                        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-[minmax(175px,0.85fr)_minmax(310px,1.8fr)_minmax(140px,0.75fr)_minmax(175px,0.95fr)] divide-y lg:divide-y-0 lg:divide-x divide-neutral-100">
+                          <div className="flex min-w-0 items-center gap-3 p-4 lg:flex-col lg:items-start lg:justify-center bg-neutral-50/40">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-brand-700 border border-neutral-200/80">
+                              <IconBus size={20} />
                             </div>
                             <div className="w-full min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <p
-                                  className="line-clamp-2 break-words text-sm font-extrabold leading-snug text-neutral-950"
+                                  className="line-clamp-2 break-words text-sm font-bold leading-snug text-neutral-900"
                                   title={coop?.nombre || 'Cooperativa'}
                                 >
                                   {coop?.nombre || 'Cooperativa'}
                                 </p>
                                 {esDestacada && (
-                                  <span className="bg-amber-400 text-amber-950 font-black px-2 py-0.5 rounded-full text-[10px]">
+                                  <span className="bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded-full text-[10px]">
                                     ★ Destacada
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-1 text-xs font-semibold text-neutral-600">
+                              <p className="mt-0.5 text-xs text-neutral-500">
                                 Bus #{busAsociado?.numero || '—'} · {busAsociado?.placa || 'Unidad ANT'}
                               </p>
-                              <span className="mt-2 inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-neutral-600 ring-1 ring-neutral-200">
-                                {frec.resolucionANT || 'Ruta autorizada'}
-                              </span>
                             </div>
                           </div>
 
-                          <div className="flex min-w-0 flex-col justify-center gap-4 bg-white p-4 sm:p-5">
-                            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-neutral-600">
-                              <span>{fechaFiltro}</span>
-                              <span aria-hidden="true" className="text-neutral-300">•</span>
-                              <span>
-                                {pasajerosFiltro} pasajero{pasajerosFiltro === 1 ? '' : 's'}
-                              </span>
-                              <span
-                                className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                                  esDirecto
-                                    ? 'bg-success-50 text-success-800'
-                                    : 'bg-neutral-100 text-neutral-700'
-                                }`}
-                              >
-                                {esDirecto
-                                  ? 'Directo'
-                                  : `${paradasFrec.length} parada${paradasFrec.length === 1 ? '' : 's'}`}
-                              </span>
-                            </div>
-                            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(82px,0.7fr)_minmax(0,1fr)] items-center gap-2 sm:gap-4">
+                          <div className="flex min-w-0 flex-col justify-center gap-3 p-4 sm:p-5">
+                            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(86px,0.75fr)_minmax(0,1fr)] items-center gap-2 sm:gap-4">
                               <div className="min-w-0">
-                                <p className="text-xl font-black leading-tight text-neutral-950 sm:text-2xl">
+                                <p className="text-xl font-extrabold leading-tight text-neutral-950 sm:text-2xl">
                                   {frec.hora}
                                 </p>
                                 <p
-                                  className="mt-1 truncate text-sm font-bold text-neutral-800"
+                                  className="mt-0.5 truncate text-sm font-semibold text-neutral-700"
                                   title={frec.origen}
                                 >
                                   {frec.origen}
                                 </p>
-                                <p className="text-[11px] text-neutral-500">Salida</p>
                               </div>
                               <div className="flex flex-col items-center gap-1 text-center">
-                                <span className="text-[10px] font-semibold text-neutral-600">
+                                <span className="text-[11px] font-medium text-neutral-500">
                                   {mostrarDuracionViaje(frec.duracion)}
                                 </span>
                                 <div className="relative flex w-full items-center">
-                                  <span className="h-2 w-2 rounded-full border-2 border-brand-600 bg-white" />
+                                  <span className="h-1.5 w-1.5 rounded-full border border-brand-600 bg-white" />
                                   <span className="h-px flex-1 bg-neutral-300" />
-                                  <IconBus size={17} className="shrink-0 text-brand-700" />
+                                  <IconBus size={15} className="shrink-0 text-brand-700 mx-1" />
                                   <span className="h-px flex-1 bg-neutral-300" />
-                                  <span className="h-2 w-2 rounded-full bg-brand-600" />
+                                  <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
                                 </div>
                                 <span className="text-[10px] text-neutral-500">
-                                  {esDirecto ? 'Sin escalas' : 'Con escalas'}
+                                  {esDirecto
+                                    ? 'Directo'
+                                    : `${paradasFrec.length} escala${paradasFrec.length === 1 ? '' : 's'}`}
                                 </span>
                               </div>
                               <div className="min-w-0 text-right">
                                 <p
-                                  className="truncate text-lg font-black leading-tight text-neutral-950 sm:text-xl"
+                                  className="truncate text-lg font-extrabold leading-tight text-neutral-950 sm:text-xl"
                                   title={frec.destino}
                                 >
                                   {frec.destino}
                                 </p>
-                                <p className="mt-1 text-[11px] text-neutral-500">Destino</p>
+                                <p className="mt-0.5 text-[11px] text-neutral-400">Destino</p>
                               </div>
                             </div>
                             {paradasFrec.length > 0 && (
                               <p
-                                className="truncate border-t border-neutral-100 pt-2 text-[11px] text-neutral-500"
+                                className="truncate text-[11px] text-neutral-500"
                                 title={`Paradas intermedias: ${paradasFrec.map((parada) => parada.ciudad).join(' · ')}`}
                               >
-                                <span className="font-bold text-neutral-600">Paradas:</span>{' '}
+                                <span className="font-semibold text-neutral-600">Paradas:</span>{' '}
                                 {paradasFrec.map((parada) => parada.ciudad).join(' · ')}
                               </p>
                             )}
                           </div>
 
-                          <div className="flex flex-row items-center justify-between gap-3 border-t border-neutral-100 bg-white px-4 py-3 lg:flex-col lg:items-start lg:justify-center lg:border-l lg:border-t-0 lg:px-5">
+                          <div className="flex flex-row items-center justify-between gap-2 px-4 py-3 lg:flex-col lg:items-start lg:justify-center lg:px-5">
                             <div>
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                                Tarifa base · ruta completa
-                              </p>
-                              <p className="text-3xl font-black tracking-tight text-neutral-950">
+                              <p className="text-[11px] text-neutral-500">Desde</p>
+                              <p className="text-2xl font-extrabold tracking-tight text-neutral-950">
                                 ${frec.precioBase.toFixed(2)}
                               </p>
                             </div>
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-50 px-3 py-1.5 text-xs font-bold text-success-800">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-success-700">
                               <span className="h-1.5 w-1.5 rounded-full bg-success-600" />
-                              {asientosLibres} disponibles
+                              {asientosLibres} libres
                             </span>
                           </div>
 
-                          <div className="flex flex-row gap-2 border-t border-neutral-100 bg-neutral-50 p-3 lg:flex-col lg:justify-center lg:border-l lg:border-t-0 lg:p-4">
+                          <div className="flex flex-row items-center gap-2 p-3 lg:flex-col lg:justify-center lg:p-4 bg-neutral-50/40">
                             <Button
                               type="button"
                               variant="primary"
-                              className="min-h-11 flex-1 rounded-xl font-extrabold shadow-sm"
+                              className="min-h-10 flex-1 lg:w-full rounded-xl font-bold"
                               onClick={() => handleOpenBooking(frec)}
                             >
                               {esTaquilla ? 'Emitir en taquilla' : 'Seleccionar asientos'}
@@ -1604,7 +1578,7 @@ function BusquedaContent() {
                               onClick={() =>
                                 setFrecuenciaExpandida((actual) => (actual === frec.id ? null : frec.id))
                               }
-                              className="min-h-10 rounded-xl px-3 text-xs font-bold text-brand-800 transition hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+                              className="min-h-9 lg:w-full rounded-xl px-3 text-xs font-semibold text-neutral-600 hover:text-brand-700 hover:bg-neutral-100 transition-colors"
                             >
                               {expandida ? 'Ver menos' : 'Ver más · Detalles del bus'}
                             </button>
@@ -1711,24 +1685,20 @@ function BusquedaContent() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-neutral-200">
             {/* Modal Header */}
-            <div className="p-6 bg-brand-900 text-white flex items-center justify-between sticky top-0 z-10">
+            <div className="px-6 py-4 bg-white border-b border-neutral-200 flex items-center justify-between sticky top-0 z-10">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-brand-300">
-                  Reserva y Validación Legal ANT
-                </span>
-                <h2 className="text-xl font-black">
-                  {nombreOrigen} ➔ {nombreDestino}
+                <h2 className="text-lg sm:text-xl font-extrabold text-neutral-900">
+                  {nombreOrigen} → {nombreDestino}
                 </h2>
-                <p className="text-xs text-neutral-300">
-                  Frecuencia: {selectedFrecuencia.origen} - {selectedFrecuencia.destino} | Salida: {selectedFrecuencia.hora} | Fecha: {fechaFiltro} |{' '}
-                  {getCoop(selectedFrecuencia.cooperativaId)?.nombre}
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  {getCoop(selectedFrecuencia.cooperativaId)?.nombre} · Salida {selectedFrecuencia.hora} · {fechaFiltro}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleCloseBooking}
                 aria-label="Cerrar modal de reserva"
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold text-lg"
+                className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-600 flex items-center justify-center font-bold text-sm transition-colors"
               >
                 ✕
               </button>
@@ -1908,114 +1878,113 @@ function BusquedaContent() {
                 </div>
               ) : (
                 /* Flujo de Compra: Selección de Tramo + Mapa + Formulario */
-                <div className="space-y-6">
-                  {/* Selector Dinámico de Paradas Intermedias */}
-                  <div className="bg-brand-50/70 p-5 rounded-2xl border border-brand-200">
-                    <h3 className="text-sm font-bold text-brand-950 uppercase tracking-wider mb-3 flex items-center gap-2">
-                      <span>1. Configuración del Tramo de Viaje</span>
-                      <Badge variant="cooperativa">Cálculo Proporcional ANT</Badge>
-                    </h3>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label
-                          htmlFor="modal-origen"
-                          className="block text-xs font-bold text-neutral-700 uppercase mb-1"
-                        >
-                          Parada de Abordaje (Origen)
-                        </label>
-                        <select
-                          id="modal-origen"
-                          value={selectedOrigenId}
-                          onChange={(e) => handleCambioOrigen(e.target.value)}
-                          className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-brand-500 font-semibold"
-                        >
-                          {secuenciaParadas.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.tipo === 'origen'
-                                ? `${p.ciudad} (Terminal Origen)`
-                                : p.tipo === 'destino'
-                                  ? `${p.ciudad} (Terminal Destino)`
-                                  : `${p.ciudad} (Escala #${p.orden})`}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="modal-destino"
-                          className="block text-xs font-bold text-neutral-700 uppercase mb-1"
-                        >
-                          Parada de Desembarque (Destino)
-                        </label>
-                        <select
-                          id="modal-destino"
-                          value={selectedDestinoId}
-                          onChange={(e) => handleCambioDestino(e.target.value)}
-                          className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-brand-500 font-semibold"
-                        >
-                          {secuenciaParadas.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.tipo === 'origen'
-                                ? `${p.ciudad} (Terminal Origen)`
-                                : p.tipo === 'destino'
-                                  ? `${p.ciudad} (Terminal Destino)`
-                                  : `${p.ciudad} (Escala #${p.orden})`}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Alertas de Validación o Resumen de Tarifa Proporcional */}
-                    {errorTramo ? (
-                      <div className="mt-3 p-3 bg-brand-100 text-brand-800 text-xs rounded-xl border border-brand-300 flex items-center gap-2 font-semibold">
-
-                        <span>{errorTramo}</span>
-                      </div>
-                    ) : calculoTramo ? (
-                      <div className="mt-3 p-3 bg-white/80 rounded-xl border border-brand-200 text-xs text-brand-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div>
-                          <strong>Recorrido válido:</strong> {nombreOrigen} ➔ {nombreDestino} (
-                          {calculoTramo.porcentajeRecorrido}% de la ruta).
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-neutral-500">Tarifa Tramo ANT:</span>
-                          <span className="font-extrabold text-brand-700 text-sm">
-                            ${calculoTramo.precioCalculadoTramo.toFixed(2)}
+                <div className="space-y-5">
+                  {/* Selector Dinámico de Paradas Intermedias (compacto si es directo) */}
+                  {secuenciaParadas.length > 2 ? (
+                    <div className="bg-neutral-50 p-4 rounded-2xl border border-neutral-200/90 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold text-neutral-800">
+                          1. Tramo de viaje (paradas intermedias)
+                        </h3>
+                        {calculoTramo && (
+                          <span className="text-xs font-bold text-brand-700">
+                            ${calculoTramo.precioCalculadoTramo.toFixed(2)} ({calculoTramo.porcentajeRecorrido}%)
                           </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label
+                            htmlFor="modal-origen"
+                            className="block text-[11px] font-medium text-neutral-600 mb-1"
+                          >
+                            Abordaje
+                          </label>
+                          <select
+                            id="modal-origen"
+                            value={selectedOrigenId}
+                            onChange={(e) => handleCambioOrigen(e.target.value)}
+                            className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium"
+                          >
+                            {secuenciaParadas.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.tipo === 'origen'
+                                  ? `${p.ciudad} (Origen)`
+                                  : p.tipo === 'destino'
+                                    ? `${p.ciudad} (Destino)`
+                                    : `${p.ciudad} (Escala #${p.orden})`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="modal-destino"
+                            className="block text-[11px] font-medium text-neutral-600 mb-1"
+                          >
+                            Desembarque
+                          </label>
+                          <select
+                            id="modal-destino"
+                            value={selectedDestinoId}
+                            onChange={(e) => handleCambioDestino(e.target.value)}
+                            className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-medium"
+                          >
+                            {secuenciaParadas.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.tipo === 'origen'
+                                  ? `${p.ciudad} (Origen)`
+                                  : p.tipo === 'destino'
+                                    ? `${p.ciudad} (Destino)`
+                                    : `${p.ciudad} (Escala #${p.orden})`}
+                              </option>
+                            ))}
+                          </select>
                         </div>
                       </div>
-                    ) : null}
-                  </div>
+
+                      {errorTramo && (
+                        <div className="p-2.5 bg-brand-50 text-brand-800 text-xs rounded-xl border border-brand-200 font-medium">
+                          {errorTramo}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-neutral-50 px-4 py-2.5 rounded-xl border border-neutral-200/80 text-xs">
+                      <span className="text-neutral-600">
+                        Ruta directa: <strong className="text-neutral-900">{nombreOrigen} → {nombreDestino}</strong>
+                      </span>
+                      <span className="font-bold text-brand-700">
+                        Tarifa base ANT: ${precioBaseTramo.toFixed(2)}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Cuerpo: Mapa de Asientos por Tramo + Formulario con Cédula y Descuento ANT */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
                     <div>
-                      <h3 className="text-base font-bold text-neutral-900 mb-3 flex items-center justify-between">
-                        <span>
-                          2. Elige {pasajerosFiltro} asiento{pasajerosFiltro === 1 ? '' : 's'} para este Tramo
+                      <div className="flex items-center justify-between mb-2">
+                        <h3 className="text-sm font-bold text-neutral-900">
+                          Elige {pasajerosFiltro} asiento{pasajerosFiltro === 1 ? '' : 's'}
+                        </h3>
+                        <span className="text-xs text-neutral-500">
+                          Bus {selectedBus?.placa || 'Asignado'}
                         </span>
-                        <span className="text-xs font-normal text-neutral-500">
-                          Bus: {selectedBus?.placa || 'Unidad Asignada'}
-                        </span>
-                      </h3>
-                      <p className="text-xs text-neutral-500 mb-3">
-                        Asientos disponibles calculados exclusivamente para el tramo {nombreOrigen} ➔ {nombreDestino}.
-                      </p>
+                      </div>
                       {selectedSeats.length > 0 && reservaInicioMs !== null && boletosGenerados.length === 0 && (
                         <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-900">
-                          <span className="font-semibold">
+                          <span className="font-medium">
                             ⏱ Reserva temporal ({selectedSeats.map((s) => `#${s}`).join(', ')})
                           </span>
-                          <span className="font-mono font-black text-amber-950">
+                          <span className="font-mono font-bold text-amber-950">
                             {formatearTemporizadorMMSS(segundosRestantes)}
                           </span>
                         </div>
                       )}
                       {avisoExpiracion && (
-                        <div className="mb-3 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+                        <div className="mb-3 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-800">
                           {avisoExpiracion}
                         </div>
                       )}
@@ -2031,52 +2000,54 @@ function BusquedaContent() {
                     </div>
                     <div className="flex flex-col justify-between">
                       {!authUserId ? (
-                        <div className="bg-brand-50/60 border-2 border-brand-200 rounded-2xl p-6 space-y-5 flex flex-col justify-between h-full">
+                        <div className="bg-neutral-50 border border-neutral-200 rounded-2xl p-6 space-y-5 flex flex-col justify-between h-full">
                           <div className="space-y-3">
-                            <Badge variant="admin">CUENTA DE PASAJERO REQUERIDA</Badge>
-                            <h3 className="text-lg font-black text-neutral-900 leading-snug">
-                              Crea una cuenta o inicia sesión para comprar este boleto
+                            <span className="inline-block text-[11px] font-semibold text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-full">
+                              Cuenta requerida para comprar
+                            </span>
+                            <h3 className="text-lg font-bold text-neutral-900 leading-snug">
+                              Inicia sesión para emitir tu boleto
                             </h3>
                             <p className="text-xs text-neutral-600 leading-relaxed">
-                              Puedes consultar libremente los horarios, escalas intermedias, tarifas oficiales ANT y el croquis de asientos disponibles. Para <strong>comprar el boleto y registrarlo a tu nombre y número de cédula</strong>, es indispensable ingresar con tu cuenta de usuario.
+                              Puedes consultar libremente horarios, tarifas y asientos disponibles. Para emitir el boleto a tu nombre y cédula, ingresa con tu cuenta.
                             </p>
 
-                            <div className="bg-white p-4 rounded-xl border border-brand-100 space-y-1.5 text-xs text-neutral-700">
+                            <div className="bg-white p-4 rounded-xl border border-neutral-200/80 space-y-1.5 text-xs text-neutral-700">
                               <div className="flex justify-between">
-                                <span>Tramo consultado:</span>
-                                <span className="font-bold text-neutral-900">
-                                  {nombreOrigen} ➔ {nombreDestino}
+                                <span>Tramo:</span>
+                                <span className="font-semibold text-neutral-900">
+                                  {nombreOrigen} → {nombreDestino}
                                 </span>
                               </div>
                               <div className="flex justify-between">
-                                <span>Asientos previsualizados:</span>
-                                <span className="font-bold text-neutral-900">
+                                <span>Asientos:</span>
+                                <span className="font-semibold text-neutral-900">
                                   {selectedSeats.length
                                     ? selectedSeats
                                         .map(
                                           (seat) =>
-                                            `#${seat}${selectedBus?.asientosVIPNumeros?.includes(seat) ? ' (VIP)' : ''}`
+                                            `#${seat}${selectedBus?.asientosVIPNumeros?.includes(seat) ? ' VIP' : ''}`
                                         )
                                         .join(', ')
-                                    : `Selecciona ${pasajerosFiltro} asiento${pasajerosFiltro === 1 ? '' : 's'} en el croquis`}
+                                    : `Selecciona ${pasajerosFiltro}`}
                                 </span>
                               </div>
-                              <div className="flex justify-between text-sm font-black text-neutral-900 border-t border-neutral-100 pt-2 mt-1">
-                                <span>Tarifa estimada del tramo:</span>
-                                <span className="text-brand-700 text-base">
+                              <div className="flex justify-between text-sm font-bold text-neutral-900 border-t border-neutral-100 pt-2 mt-1">
+                                <span>Total estimado:</span>
+                                <span className="text-brand-700">
                                   ${(selectedSeats.length > 0 ? totalCompra : desgloseTarifa.totalConVip * pasajerosFiltro).toFixed(2)} USD
                                 </span>
                               </div>
                             </div>
                           </div>
 
-                          <div className="space-y-2.5 pt-2">
+                          <div className="space-y-2 pt-2">
                             <Link
                               href={`/login?redirectTo=${encodeURIComponent(pathname)}`}
                               className="block w-full"
                             >
                               <Button variant="primary" size="lg" className="w-full font-bold">
-                                Iniciar Sesión / Crear Cuenta para Comprar ➔
+                                Iniciar Sesión / Crear Cuenta
                               </Button>
                             </Link>
                             <Button
@@ -2085,165 +2056,177 @@ function BusquedaContent() {
                               onClick={handleCloseBooking}
                               className="w-full"
                             >
-                              Seguir consultando horarios
+                              Seguir consultando
                             </Button>
                           </div>
                         </div>
                       ) : (
                         <form onSubmit={handleConfirmPurchase} className="space-y-4">
-                          <h3 className="text-base font-bold text-neutral-900 mb-1">
-                            3. Datos del pasajero principal y Validación ANT
-                          </h3>
-                          {pasajerosFiltro > 1 && (
-                            <p className="text-xs text-neutral-600">
-                              Se emitirá un boleto por cada asiento seleccionado ({pasajerosFiltro} boletos). El nombre y la cédula ingresados se registrarán en cada boleto.
-                            </p>
-                          )}
+                          <div>
+                            <h3 className="text-sm font-bold text-neutral-900">
+                              Datos del pasajero y pago
+                            </h3>
+                            {pasajerosFiltro > 1 && (
+                              <p className="text-xs text-neutral-500 mt-0.5">
+                                Se emitirán {pasajerosFiltro} boletos con los datos del pasajero principal.
+                              </p>
+                            )}
+                          </div>
 
                           {errorMsg && (
-                            <div className="p-3 bg-brand-50 text-brand-700 text-xs rounded-xl border border-brand-200 font-semibold">
+                            <div className="p-3 bg-brand-50 text-brand-700 text-xs rounded-xl border border-brand-200 font-medium">
                               {errorMsg}
                             </div>
                           )}
 
-                          <div>
-                            <label
-                              htmlFor="pasajero-nombre"
-                              className="block text-xs font-bold text-neutral-700 uppercase mb-1"
-                            >
-                              Nombres y Apellidos Completos *
-                            </label>
-                            <input
-                              type="text"
-                              id="pasajero-nombre"
-                              required
-                              value={nombre}
-                              onChange={(e) => setNombre(e.target.value)}
-                              placeholder="Ej: Andrés Toasa"
-                              className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500"
-                            />
-                          </div>
-
-                          {/* Campo de Cédula con Validación en Tiempo Real (Módulo 10) */}
-                          <div>
-                            <label
-                              htmlFor="pasajero-cedula"
-                              className="block text-xs font-bold text-neutral-700 uppercase mb-1"
-                            >
-                              Cédula Ecuatoriana (Módulo 10 Registro Civil) *
-                            </label>
-                            <input
-                              type="text"
-                              id="pasajero-cedula"
-                              required
-                              maxLength={10}
-                              value={cedula}
-                              onChange={(e) => handleCedulaChange(e.target.value)}
-                              placeholder="Ej: 1804567897"
-                              className={`w-full text-sm border rounded-lg px-3 py-2 font-mono tracking-wider focus:ring-2 ${cedulaInfo?.valida
-                                ? 'border-success-500 bg-success-50/40 focus:ring-success-500'
-                                : cedulaInfo && !cedulaInfo.valida
-                                  ? 'border-brand-400 bg-brand-50/40 focus:ring-brand-500'
-                                  : 'border-neutral-300 focus:ring-brand-500'
-                                }`}
-                            />
-                            {cedulaInfo && (
-                              <div className="mt-1.5 flex items-center gap-1.5 text-xs">
-                                {cedulaInfo.valida ? (
-                                  <span className="text-success-700 font-semibold flex items-center gap-1">
-                                    <span>✔</span>
-                                    <span>Cédula legítima de la provincia de {cedulaInfo.provincia}</span>
-                                  </span>
-                                ) : (
-                                  <span className="text-brand-600 font-medium flex items-center gap-1">
-                                    <span>✖</span>
-                                    <span>{cedulaInfo.mensaje}</span>
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Fecha de Nacimiento para Validación de Edad ANT */}
-                          <div>
-                            <label
-                              htmlFor="pasajero-fecha-nac"
-                              className="block text-xs font-bold text-neutral-700 uppercase mb-1"
-                            >
-                              Fecha de Nacimiento (Para cálculo automático de tarifa preferencial ANT)
-                            </label>
-                            <input
-                              type="date"
-                              id="pasajero-fecha-nac"
-                              value={fechaNacimiento}
-                              onChange={(e) => setFechaNacimiento(e.target.value)}
-                              className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500"
-                            />
-                            {edadCalculada !== null && edadCalculada >= 0 && (
-                              <div className="mt-1 text-xs">
-                                {edadCalculada < 18 ? (
-                                  <span className="text-brand-700 font-bold bg-brand-100 px-2 py-0.5 rounded">
-                                    Menor de Edad ({edadCalculada} años) - 50% de Descuento por Ley ANT
-                                  </span>
-                                ) : edadCalculada >= 65 ? (
-                                  <span className="text-accent-800 font-bold bg-accent-100 px-2 py-0.5 rounded">
-                                    Adulto Mayor ({edadCalculada} años) - 50% de Descuento por Ley ANT
-                                  </span>
-                                ) : (
-                                  <span className="text-neutral-600">
-                                    Adulto ({edadCalculada} años) - Tarifa General
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Opción de Discapacidad */}
-                          <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200 space-y-2">
-                            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-neutral-800">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label
+                                htmlFor="pasajero-nombre"
+                                className="block text-xs font-medium text-neutral-600 mb-1"
+                              >
+                                Nombres y apellidos *
+                              </label>
                               <input
-                                type="checkbox"
-                                checked={esDiscapacitado}
-                                onChange={(e) => setEsDiscapacitado(e.target.checked)}
-                                className="rounded text-brand-600 focus:ring-brand-500 w-4 h-4"
+                                type="text"
+                                id="pasajero-nombre"
+                                required
+                                value={nombre}
+                                onChange={(e) => setNombre(e.target.value)}
+                                placeholder="Ej: Andrés Toasa"
+                                className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                               />
-                              <span>Persona con Discapacidad (Ley Orgánica de Discapacidades)</span>
-                            </label>
+                            </div>
 
-                            {esDiscapacitado && (
-                              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-neutral-200">
+                            <div>
+                              <label
+                                htmlFor="pasajero-cedula"
+                                className="block text-xs font-medium text-neutral-600 mb-1"
+                              >
+                                Cédula ecuatoriana *
+                              </label>
+                              <input
+                                type="text"
+                                id="pasajero-cedula"
+                                required
+                                maxLength={10}
+                                value={cedula}
+                                onChange={(e) => handleCedulaChange(e.target.value)}
+                                placeholder="Ej: 1804567897"
+                                className={`w-full text-sm border rounded-xl px-3 py-2 font-mono tracking-wider focus:ring-2 ${
+                                  cedulaInfo?.valida
+                                    ? 'border-success-500 bg-success-50/30 focus:ring-success-100'
+                                    : cedulaInfo && !cedulaInfo.valida
+                                      ? 'border-brand-400 bg-brand-50/30 focus:ring-brand-100'
+                                      : 'border-neutral-200 focus:border-brand-500 focus:ring-brand-100'
+                                }`}
+                              />
+                            </div>
+                          </div>
+
+                          {cedulaInfo && (
+                            <p
+                              className={`text-xs font-medium -mt-2 ${
+                                cedulaInfo.valida ? 'text-success-700' : 'text-brand-600'
+                              }`}
+                            >
+                              {cedulaInfo.valida
+                                ? `✔ Cédula válida (${cedulaInfo.provincia})`
+                                : `✖ ${cedulaInfo.mensaje}`}
+                            </p>
+                          )}
+
+                          {/* Sección colapsable de Tarifa Preferencial ANT (Edad y Discapacidad) */}
+                          <div className="rounded-xl border border-neutral-200/90 bg-neutral-50/60 overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() => setMostrarDescuentoAnt((prev) => !prev)}
+                              aria-expanded={mostrarDescuentoAnt || Boolean(fechaNacimiento) || esDiscapacitado}
+                              className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-neutral-700 hover:bg-neutral-100/70 transition-colors"
+                            >
+                              <span>
+                                Tarifa preferencial ANT 50% (menor, adulto mayor o discapacidad)
+                              </span>
+                              <span className="text-neutral-400 text-sm leading-none">
+                                {mostrarDescuentoAnt || Boolean(fechaNacimiento) || esDiscapacitado ? '−' : '+'}
+                              </span>
+                            </button>
+
+                            {(mostrarDescuentoAnt || Boolean(fechaNacimiento) || esDiscapacitado) && (
+                              <div className="px-3.5 pb-3.5 pt-2 border-t border-neutral-200/80 space-y-3 bg-white">
                                 <div>
                                   <label
-                                    htmlFor="pasajero-discapacidad-pct"
-                                    className="block text-[11px] font-semibold text-neutral-600"
+                                    htmlFor="pasajero-fecha-nac"
+                                    className="block text-[11px] font-medium text-neutral-600 mb-1"
                                   >
-                                    % Discapacidad (mínimo 30%)
+                                    Fecha de nacimiento (descuento automático ANT)
                                   </label>
                                   <input
-                                    type="number"
-                                    id="pasajero-discapacidad-pct"
-                                    min={30}
-                                    max={100}
-                                    value={porcentajeDiscapacidad}
-                                    onChange={(e) => setPorcentajeDiscapacidad(Number(e.target.value))}
-                                    className="w-full text-xs border border-neutral-300 rounded px-2 py-1 bg-white"
+                                    type="date"
+                                    id="pasajero-fecha-nac"
+                                    value={fechaNacimiento}
+                                    onChange={(e) => setFechaNacimiento(e.target.value)}
+                                    className="w-full text-xs border border-neutral-200 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:border-brand-500"
                                   />
+                                  {edadCalculada !== null && edadCalculada >= 0 && (
+                                    <p className="mt-1 text-[11px] font-medium text-neutral-600">
+                                      {edadCalculada < 18
+                                        ? `Menor de edad (${edadCalculada} años) · 50% de descuento ANT`
+                                        : edadCalculada >= 65
+                                          ? `Adulto mayor (${edadCalculada} años) · 50% de descuento ANT`
+                                          : `Adulto (${edadCalculada} años) · Tarifa general`}
+                                    </p>
+                                  )}
                                 </div>
-                                <div>
-                                  <label
-                                    htmlFor="pasajero-conadis"
-                                    className="block text-[11px] font-semibold text-neutral-600"
-                                  >
-                                    N° Carnet CONADIS / MSP
+
+                                <div className="space-y-2">
+                                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-neutral-800">
+                                    <input
+                                      type="checkbox"
+                                      checked={esDiscapacitado}
+                                      onChange={(e) => setEsDiscapacitado(e.target.checked)}
+                                      className="rounded text-brand-600 focus:ring-brand-500 w-4 h-4"
+                                    />
+                                    <span>Persona con discapacidad (mínimo 30%)</span>
                                   </label>
-                                  <input
-                                    type="text"
-                                    id="pasajero-conadis"
-                                    placeholder="Ej: CONADIS-0456"
-                                    value={carnetConadis}
-                                    onChange={(e) => setCarnetConadis(e.target.value)}
-                                    className="w-full text-xs border border-neutral-300 rounded px-2 py-1 bg-white"
-                                  />
+
+                                  {esDiscapacitado && (
+                                    <div className="grid grid-cols-2 gap-2 pt-1">
+                                      <div>
+                                        <label
+                                          htmlFor="pasajero-discapacidad-pct"
+                                          className="block text-[11px] font-medium text-neutral-600 mb-0.5"
+                                        >
+                                          % Discapacidad
+                                        </label>
+                                        <input
+                                          type="number"
+                                          id="pasajero-discapacidad-pct"
+                                          min={30}
+                                          max={100}
+                                          value={porcentajeDiscapacidad}
+                                          onChange={(e) => setPorcentajeDiscapacidad(Number(e.target.value))}
+                                          className="w-full text-xs border border-neutral-200 rounded-lg px-2.5 py-1.5 bg-white"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label
+                                          htmlFor="pasajero-conadis"
+                                          className="block text-[11px] font-medium text-neutral-600 mb-0.5"
+                                        >
+                                          N° Carnet CONADIS
+                                        </label>
+                                        <input
+                                          type="text"
+                                          id="pasajero-conadis"
+                                          placeholder="Ej: CONADIS-0456"
+                                          value={carnetConadis}
+                                          onChange={(e) => setCarnetConadis(e.target.value)}
+                                          className="w-full text-xs border border-neutral-200 rounded-lg px-2.5 py-1.5 bg-white"
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             )}
@@ -2251,8 +2234,8 @@ function BusquedaContent() {
 
                           {/* Método de Pago */}
                           <div>
-                            <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
-                              Método de Pago
+                            <label className="block text-xs font-medium text-neutral-600 mb-1.5">
+                              Método de pago
                             </label>
                             <div className={`grid gap-2 ${opcionesMetodoPago.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
                               {opcionesMetodoPago.map((opcion) => (
@@ -2266,9 +2249,9 @@ function BusquedaContent() {
                                       setComprobanteUrl('');
                                     }
                                   }}
-                                  className={`py-2 px-2 text-xs font-bold rounded-lg border transition-all ${
+                                  className={`py-2 px-2.5 text-xs font-semibold rounded-xl border transition-all ${
                                     metodoPago === opcion.value
-                                      ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                                      ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
                                       : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50'
                                   }`}
                                 >
