@@ -78,8 +78,11 @@ export default function CooperativaPage() {
   const [frecDestino, setFrecDestino] = useState('');
   const [frecHora, setFrecHora] = useState('07:00');
   const [frecResolucion, setFrecResolucion] = useState('');
-  const [frecDuracion] = useState('2h 30m');
+  const [frecDuracion, setFrecDuracion] = useState('2h 30m');
   const [frecPrecio, setFrecPrecio] = useState(5.0);
+  const [frecGrupoId, setFrecGrupoId] = useState('');
+  const [frecError, setFrecError] = useState<string | null>(null);
+  const [savingFrec, setSavingFrec] = useState(false);
 
   // Form Ruta
   const [rutaFecha, setRutaFecha] = useState(new Date().toISOString().split('T')[0]);
@@ -223,24 +226,46 @@ export default function CooperativaPage() {
 
   useEffect(() => {
     if (!selectedCoopId) return;
+    setHojaGrupo(null);
+    setValidacionGrupo(null);
+    setSyncMensaje(null);
+    setGrupoMensaje(null);
     dataService.getResumenSuscripcionCooperativa(selectedCoopId).then(setResumenPlan);
   }, [selectedCoopId]);
 
   const handleToggleBusGrupo = async (bus: BusRow) => {
     if (!selectedGrupoId) return;
+    setGrupoMensaje(null);
     const nuevoGrupoId = bus.grupoBusId === selectedGrupoId ? null : selectedGrupoId;
     const res = await dataService.asignarBusAGrupo(bus.id, nuevoGrupoId);
     if (res.data) {
       setBuses((prev) => prev.map((b) => (b.id === bus.id ? res.data! : b)));
+      setGrupoMensaje(
+        nuevoGrupoId
+          ? `Unidad #${bus.numero} asignada al grupo.`
+          : `Unidad #${bus.numero} retirada del grupo.`
+      );
+    } else {
+      setGrupoMensaje(`Error al actualizar grupo del bus: ${res.error || 'No se pudo guardar el cambio.'}`);
     }
   };
 
   const handleToggleFrecuenciaGrupo = async (frec: FrecuenciaRow) => {
     if (!selectedGrupoId) return;
+    setGrupoMensaje(null);
     const nuevoGrupoId = frec.grupoFrecuenciaId === selectedGrupoId ? null : selectedGrupoId;
     const res = await dataService.asignarFrecuenciaAGrupo(frec.id, nuevoGrupoId);
     if (res.data) {
       setFrecuencias((prev) => prev.map((f) => (f.id === frec.id ? res.data! : f)));
+      setGrupoMensaje(
+        nuevoGrupoId
+          ? `Frecuencia ${frec.origen} ➔ ${frec.destino} (${frec.hora}) asignada al grupo.`
+          : `Frecuencia ${frec.origen} ➔ ${frec.destino} (${frec.hora}) retirada del grupo.`
+      );
+    } else {
+      setGrupoMensaje(
+        `Error al asignar frecuencia al grupo: ${res.error || 'Verifica la sincronización de GrupoFrecuencia y tus permisos.'}`
+      );
     }
   };
 
@@ -324,23 +349,69 @@ export default function CooperativaPage() {
   // Guardar nueva frecuencia
   const handleCreateFrecuencia = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newFrec = await dataService.createFrecuencia({
-      cooperativaId: selectedCoopId,
-      grupoFrecuenciaId: null,
-      resolucionANT: frecResolucion || `ANT-2026-${Math.floor(Math.random() * 9000 + 1000)}`,
-      origen: frecOrigen.trim(),
-      destino: frecDestino.trim(),
-      hora: frecHora,
-      tipoViaje: 'Directo Interprovincial',
-      activa: true,
-      duracion: frecDuracion,
-      precioBase: Number(frecPrecio),
-      preciosPorTramo: null,
-    });
-    setFrecuencias((prev) => [newFrec, ...prev]);
-    setShowFrecModal(false);
-    setFrecOrigen('');
-    setFrecDestino('');
+    setFrecError(null);
+
+    const origenLimpio = frecOrigen.trim();
+    const destinoLimpio = frecDestino.trim();
+    const precioNumerico = Number(frecPrecio);
+
+    if (!selectedCoopId) {
+      setFrecError('No hay una cooperativa activa seleccionada.');
+      return;
+    }
+    if (!origenLimpio || !destinoLimpio) {
+      setFrecError('Ingresa tanto la ciudad de origen como la de destino.');
+      return;
+    }
+    if (origenLimpio.toLowerCase() === destinoLimpio.toLowerCase()) {
+      setFrecError('La ciudad de origen y la de destino deben ser diferentes.');
+      return;
+    }
+    if (!Number.isFinite(precioNumerico) || precioNumerico <= 0) {
+      setFrecError('La tarifa base debe ser mayor a $0.00.');
+      return;
+    }
+
+    setSavingFrec(true);
+    try {
+      const res = await dataService.insertFrecuencia({
+        cooperativaId: selectedCoopId,
+        grupoFrecuenciaId: frecGrupoId || null,
+        resolucionANT:
+          frecResolucion.trim() || `ANT-2026-${Math.floor(Math.random() * 9000 + 1000)}`,
+        origen: origenLimpio,
+        destino: destinoLimpio,
+        hora: frecHora,
+        tipoViaje: 'Directo Interprovincial',
+        activa: true,
+        duracion: frecDuracion.trim() || '2h 30m',
+        precioBase: precioNumerico,
+        preciosPorTramo: null,
+      });
+
+      if (res.error || !res.data) {
+        setFrecError(
+          res.error || 'No se pudo registrar la frecuencia. Verifica los datos y tus permisos.'
+        );
+        return;
+      }
+
+      setFrecuencias((prev) => [res.data!, ...prev]);
+      setShowFrecModal(false);
+      setFrecOrigen('');
+      setFrecDestino('');
+      setFrecResolucion('');
+      setFrecDuracion('2h 30m');
+      setFrecPrecio(5.0);
+      setFrecGrupoId('');
+      setFrecError(null);
+    } catch (err) {
+      setFrecError(
+        err instanceof Error ? err.message : 'Error inesperado al crear la frecuencia.'
+      );
+    } finally {
+      setSavingFrec(false);
+    }
   };
 
   // Programar ruta
@@ -746,34 +817,41 @@ export default function CooperativaPage() {
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-2 max-h-80 overflow-y-auto">
-                        {coopBuses.map((bus) => {
-                          const asignado = bus.grupoBusId === selectedGrupo.id;
-                          return (
-                            <label
-                              key={bus.id}
-                              className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer text-xs ${
-                                asignado
-                                  ? 'border-brand-500 bg-brand-50/50'
-                                  : 'border-neutral-200 hover:bg-neutral-50'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={asignado}
-                                  onChange={() => handleToggleBusGrupo(bus)}
-                                  className="rounded border-neutral-300"
-                                />
-                                <span className="font-bold text-neutral-900">
-                                  Disco #{bus.numero} ({bus.placa})
-                                </span>
-                              </div>
-                              <Badge variant={bus.activo ? 'success' : 'neutral'}>
-                                {bus.activo ? 'Habilitado' : 'Inhabilitado'}
-                              </Badge>
-                            </label>
-                          );
-                        })}
+                        {coopBuses.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-4 text-center text-xs text-neutral-500">
+                            Esta cooperativa aún no tiene unidades registradas. Agrega buses en la pestaña{' '}
+                            <strong className="text-neutral-700">Flota / Buses</strong> para asignarlos a este grupo.
+                          </div>
+                        ) : (
+                          coopBuses.map((bus) => {
+                            const asignado = bus.grupoBusId === selectedGrupo.id;
+                            return (
+                              <label
+                                key={bus.id}
+                                className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer text-xs ${
+                                  asignado
+                                    ? 'border-brand-500 bg-brand-50/50'
+                                    : 'border-neutral-200 hover:bg-neutral-50'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={asignado}
+                                    onChange={() => handleToggleBusGrupo(bus)}
+                                    className="rounded border-neutral-300"
+                                  />
+                                  <span className="font-bold text-neutral-900">
+                                    Disco #{bus.numero} ({bus.placa})
+                                  </span>
+                                </div>
+                                <Badge variant={bus.activo ? 'success' : 'neutral'}>
+                                  {bus.activo ? 'Habilitado' : 'Inhabilitado'}
+                                </Badge>
+                              </label>
+                            );
+                          })
+                        )}
                       </CardContent>
                     </Card>
 
@@ -787,37 +865,44 @@ export default function CooperativaPage() {
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-2 max-h-80 overflow-y-auto">
-                        {coopFrecuencias.map((frec) => {
-                          const asignada = frec.grupoFrecuenciaId === selectedGrupo.id;
-                          return (
-                            <label
-                              key={frec.id}
-                              className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer text-xs ${
-                                asignada
-                                  ? 'border-brand-500 bg-brand-50/50'
-                                  : 'border-neutral-200 hover:bg-neutral-50'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={asignada}
-                                  onChange={() => handleToggleFrecuenciaGrupo(frec)}
-                                  className="rounded border-neutral-300"
-                                />
-                                <div>
-                                  <div className="font-bold text-neutral-900">
-                                    {frec.origen} ➔ {frec.destino}
+                        {coopFrecuencias.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-4 text-center text-xs text-neutral-500">
+                            Esta cooperativa aún no tiene frecuencias ANT registradas. Crea al menos una en la pestaña{' '}
+                            <strong className="text-neutral-700">Frecuencias ANT</strong> y asígnala a este grupo.
+                          </div>
+                        ) : (
+                          coopFrecuencias.map((frec) => {
+                            const asignada = frec.grupoFrecuenciaId === selectedGrupo.id;
+                            return (
+                              <label
+                                key={frec.id}
+                                className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer text-xs ${
+                                  asignada
+                                    ? 'border-brand-500 bg-brand-50/50'
+                                    : 'border-neutral-200 hover:bg-neutral-50'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={asignada}
+                                    onChange={() => handleToggleFrecuenciaGrupo(frec)}
+                                    className="rounded border-neutral-300"
+                                  />
+                                  <div>
+                                    <div className="font-bold text-neutral-900">
+                                      {frec.origen} ➔ {frec.destino}
+                                    </div>
+                                    <div className="text-neutral-500">Salida diaria: {frec.hora}</div>
                                   </div>
-                                  <div className="text-neutral-500">Salida diaria: {frec.hora}</div>
                                 </div>
-                              </div>
-                              <Badge variant={frec.activa ? 'success' : 'neutral'}>
-                                {frec.activa ? 'Activa' : 'Inactiva'}
-                              </Badge>
-                            </label>
-                          );
-                        })}
+                                <Badge variant={frec.activa ? 'success' : 'neutral'}>
+                                  {frec.activa ? 'Activa' : 'Inactiva'}
+                                </Badge>
+                              </label>
+                            );
+                          })
+                        )}
                       </CardContent>
                     </Card>
                   </div>
@@ -1544,6 +1629,11 @@ export default function CooperativaPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl">
             <h3 className="text-xl font-black text-neutral-900 mb-4">Nueva Frecuencia ANT</h3>
+            {frecError && (
+              <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {frecError}
+              </div>
+            )}
             <form onSubmit={handleCreateFrecuencia} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1584,12 +1674,40 @@ export default function CooperativaPage() {
                   <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">Precio Base ($)</label>
                   <input
                     type="number"
+                    min="0.25"
                     step="0.25"
                     required
                     value={frecPrecio}
                     onChange={(e) => setFrecPrecio(Number(e.target.value))}
                     className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2"
                   />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">Duración Estimada</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: 2h 30m"
+                    value={frecDuracion}
+                    onChange={(e) => setFrecDuracion(e.target.value)}
+                    className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">Grupo (Hojas de Ruta)</label>
+                  <select
+                    value={frecGrupoId}
+                    onChange={(e) => setFrecGrupoId(e.target.value)}
+                    className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-white"
+                  >
+                    <option value="">Sin asignar aún</option>
+                    {grupos.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.nombre}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <div>
@@ -1604,10 +1722,18 @@ export default function CooperativaPage() {
               </div>
 
               <div className="flex gap-2 pt-4">
-                <Button type="submit" variant="primary" className="w-full">
-                  Crear Frecuencia
+                <Button type="submit" variant="primary" className="w-full" disabled={savingFrec}>
+                  {savingFrec ? 'Guardando...' : 'Crear Frecuencia'}
                 </Button>
-                <Button type="button" variant="outline" onClick={() => setShowFrecModal(false)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={savingFrec}
+                  onClick={() => {
+                    setShowFrecModal(false);
+                    setFrecError(null);
+                  }}
+                >
                   Cancelar
                 </Button>
               </div>
