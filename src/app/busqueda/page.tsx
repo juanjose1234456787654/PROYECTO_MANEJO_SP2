@@ -5,7 +5,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { createClient } from '@/lib/supabase/client';
-import { dataService } from '@/lib/services/dataService';
+import { dataService, ordenarResultadosConDestacadas } from '@/lib/services/dataService';
+import {
+  puedeGenerarOMostrarQr,
+  TIEMPO_RESERVA_SEGUNDOS,
+  calcularSegundosRestantesReserva,
+  formatearTemporizadorMMSS,
+} from '@/lib/services/reservaExpiracionService';
 import { construirSecuenciaParadas } from '@/lib/services/tramosService';
 import {
   validarCedulaDetallada,
@@ -47,6 +53,7 @@ function BusquedaContent() {
   // Datos base cargados asíncronamente desde dataService (sin mockData)
   const [frecuencias, setFrecuencias] = useState<FrecuenciaRow[]>([]);
   const [cooperativas, setCooperativas] = useState<CooperativaRow[]>([]);
+  const [destacadasIds, setDestacadasIds] = useState<string[]>([]);
   const [buses, setBuses] = useState<BusRow[]>([]);
   const [rutas, setRutas] = useState<RutaRow[]>([]);
   const [paradas, setParadas] = useState<ParadaFrecuenciaRow[]>([]);
@@ -231,18 +238,20 @@ function BusquedaContent() {
     async function loadData() {
       try {
         setLoading(true);
-        const [frecData, coopData, busData, rutaData, paradasData] = await Promise.all([
+        const [frecData, coopData, busData, rutaData, paradasData, destIds] = await Promise.all([
           dataService.getFrecuencias(),
           dataService.getCooperativas(),
           dataService.getBuses(),
           dataService.getRutas(),
           dataService.getParadas(),
+          dataService.getFrecuenciaIdsDestacadasVigentes(),
         ]);
         setFrecuencias(frecData);
         setCooperativas(coopData);
         setBuses(busData);
         setRutas(rutaData);
         setParadas(paradasData);
+        setDestacadasIds(destIds);
 
         const supabase = createClient();
         const {
@@ -252,18 +261,30 @@ function BusquedaContent() {
           setAuthUserId(user.id);
           const { data: perfil } = await supabase
             .from('Usuario')
-            .select('nombre, cedula')
+            .select('nombre, cedula, rol')
             .eq('id', user.id)
             .maybeSingle();
-          const p = perfil as { nombre?: string; cedula?: string | null } | null;
-          if (p?.nombre) setNombre(p.nombre);
-          if (p?.cedula) {
-            setCedula(p.cedula);
-            const clean = p.cedula.trim().replace(/-/g, '');
-            if (clean.length === 10) setCedulaInfo(validarCedulaDetallada(clean));
+          const p = perfil as { nombre?: string; cedula?: string | null; rol?: string } | null;
+          const rol = p?.rol || 'usuario';
+          setUserRole(rol);
+
+          const esModoTaquilla = rol === 'oficinista' || rol === 'admin' || searchParams.get('modo') === 'taquilla';
+          if (!esModoTaquilla) {
+            if (p?.nombre) setNombre(p.nombre);
+            if (p?.cedula) {
+              setCedula(p.cedula);
+              const clean = p.cedula.trim().replace(/-/g, '');
+              if (clean.length === 10) setCedulaInfo(validarCedulaDetallada(clean));
+            }
+          } else {
+            // En taquilla el formulario debe iniciar siempre VACÍO (ECU-6)
+            setNombre('');
+            setCedula('');
+            setCedulaInfo(null);
           }
         } else {
           setAuthUserId(null);
+          setUserRole(null);
         }
       } catch (err) {
         console.error('Error al cargar catálogo de transporte desde dataService:', err);
@@ -272,7 +293,7 @@ function BusquedaContent() {
       }
     }
     loadData();
-  }, []);
+  }, [searchParams]);
 
   // Si la URL trae un slug de cooperativa (ej. ?cooperativa=transportes-banos), resolver al ID real
   useEffect(() => {
@@ -319,9 +340,9 @@ function BusquedaContent() {
     });
   }, [origenFiltro, destinoFiltro, coopFiltro, tipoAsientoFiltro, chasisFiltro, tipoViajeFiltro]);
 
-  // Filtrado reactivo de frecuencias combinando los 4 filtros de forma pura
+  // Filtrado reactivo de frecuencias combinando los 4 filtros y priorizando destacadas (RFC-005)
   const filteredFrecuencias = useMemo(() => {
-    return filtrarFrecuenciasAvanzado(frecuencias, buses, paradas, {
+    const filtradas = filtrarFrecuenciasAvanzado(frecuencias, buses, paradas, {
       origen: origenFiltro,
       destino: destinoFiltro,
       cooperativaId: coopFiltro,
@@ -329,7 +350,19 @@ function BusquedaContent() {
       chasisCarroceria: chasisFiltro,
       tipoViaje: tipoViajeFiltro,
     });
-  }, [frecuencias, buses, paradas, origenFiltro, destinoFiltro, coopFiltro, tipoAsientoFiltro, chasisFiltro, tipoViajeFiltro]);
+    return ordenarResultadosConDestacadas(filtradas, destacadasIds);
+  }, [
+    frecuencias,
+    buses,
+    paradas,
+    origenFiltro,
+    destinoFiltro,
+    coopFiltro,
+    tipoAsientoFiltro,
+    chasisFiltro,
+    tipoViajeFiltro,
+    destacadasIds,
+  ]);
 
   const getCoop = (id: string) => cooperativas.find((c) => c.id === id);
 
@@ -346,12 +379,24 @@ function BusquedaContent() {
   const [errorTramo, setErrorTramo] = useState<string | null>(null);
   const [loadingTramo, setLoadingTramo] = useState<boolean>(false);
 
-  // Selección de asiento
+  // Selección de asiento y temporizador de reserva temporal (RFC-009)
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [occupiedSeats, setOccupiedSeats] = useState<number[]>([]);
+  const [reservaInicioMs, setReservaInicioMs] = useState<number | null>(null);
+  const [segundosRestantes, setSegundosRestantes] = useState<number>(TIEMPO_RESERVA_SEGUNDOS);
+  const [avisoExpiracion, setAvisoExpiracion] = useState<string | null>(null);
 
-  // Datos del pasajero y validación de cédula (Issue #15)
+  // Datos del pasajero y validación de cédula (Issue #15, ECU-6)
   const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const esTaquilla = useMemo(() => {
+    return (
+      userRole === 'oficinista' ||
+      userRole === 'admin' ||
+      searchParams.get('modo') === 'taquilla'
+    );
+  }, [userRole, searchParams]);
+
   const [nombre, setNombre] = useState('');
   const [cedula, setCedula] = useState('');
   const [cedulaInfo, setCedulaInfo] = useState<ResultadoValidacionCedula | null>(null);
@@ -377,8 +422,7 @@ function BusquedaContent() {
       frec: FrecuenciaRow,
       rutaId: string,
       origenId: string,
-      destinoId: string,
-      _secuencia: ParadaRuta[]
+      destinoId: string
     ) => {
       if (!origenId || !destinoId) return;
       setLoadingTramo(true);
@@ -420,6 +464,19 @@ function BusquedaContent() {
     setErrorMsg(null);
     setErrorTramo(null);
 
+    // En taquilla (oficinista) el formulario del pasajero siempre inicia vacío (ECU-6)
+    if (esTaquilla) {
+      setNombre('');
+      setCedula('');
+      setCedulaInfo(null);
+      setFechaNacimiento('');
+      setEsDiscapacitado(false);
+      setCarnetConadis('');
+      setMetodoPago('efectivo');
+      setComprobanteUrl('');
+      setComprobanteFile(null);
+    }
+
     // Build the choices from the frequency already displayed in search. This
     // keeps the origin/destination selects usable even if creating the daily
     // Route row fails because of Supabase permissions or configuration.
@@ -427,21 +484,17 @@ function BusquedaContent() {
     const secuencia = construirSecuenciaParadas(frec, paradasFrecuencia);
     setSecuenciaParadas(secuencia);
 
-    let defOrigen = secuencia[0]?.id || '';
-    if (origenFiltro) {
-      const match = secuencia.find((p) =>
-        p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase())
-      );
-      if (match) defOrigen = match.id;
-    }
+    const defOrigenBase = secuencia[0]?.id || '';
+    const matchOrigen = origenFiltro
+      ? secuencia.find((p) => p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase()))
+      : null;
+    const defOrigen = matchOrigen ? matchOrigen.id : defOrigenBase;
 
-    let defDestino = secuencia[secuencia.length - 1]?.id || '';
-    if (destinoFiltro) {
-      const match = secuencia.find((p) =>
-        p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase())
-      );
-      if (match) defDestino = match.id;
-    }
+    const defDestinoBase = secuencia[secuencia.length - 1]?.id || '';
+    const matchDestino = destinoFiltro
+      ? secuencia.find((p) => p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase()))
+      : null;
+    const defDestino = matchDestino ? matchDestino.id : defDestinoBase;
     setSelectedOrigenId(defOrigen);
     setSelectedDestinoId(defDestino);
 
@@ -472,16 +525,17 @@ function BusquedaContent() {
     setSelectedBus(busObj);
 
     if (defOrigen && defDestino && ruta) {
-      await actualizarTramoYAsientos(frec, ruta.id, defOrigen, defDestino, secuencia);
+      await actualizarTramoYAsientos(frec, ruta.id, defOrigen, defDestino);
     }
   };
 
-  // Sincronización en tiempo real de asientos ocupados cada 3 segundos mientras el modal está abierto
+  // Sincronización en tiempo real de asientos ocupados cada 3 segundos y liberación de expirados (RFC-009)
   useEffect(() => {
     if (!selectedFrecuencia || !selectedRuta || !selectedOrigenId || !selectedDestinoId) return;
 
     const timer = setInterval(async () => {
       try {
+        await dataService.liberarReservasExpiradas(selectedRuta.id);
         const ocupadosRes = await dataService.fetchAsientosOcupadosEnTramo(
           selectedRuta.id,
           selectedOrigenId,
@@ -499,6 +553,51 @@ function BusquedaContent() {
     return () => clearInterval(timer);
   }, [selectedFrecuencia, selectedRuta, selectedOrigenId, selectedDestinoId]);
 
+  // Temporizador de reserva temporal con liberación automática inmediata al expirar (RFC-009)
+  useEffect(() => {
+    if (selectedSeat === null || boletoGenerado) {
+      setReservaInicioMs(null);
+      setSegundosRestantes(TIEMPO_RESERVA_SEGUNDOS);
+      return;
+    }
+
+    const inicio = Date.now();
+    setReservaInicioMs(inicio);
+    setSegundosRestantes(TIEMPO_RESERVA_SEGUNDOS);
+    setAvisoExpiracion(null);
+
+    const interval = setInterval(() => {
+      const restantes = calcularSegundosRestantesReserva(inicio, Date.now(), TIEMPO_RESERVA_SEGUNDOS);
+      setSegundosRestantes(restantes);
+      if (restantes <= 0) {
+        clearInterval(interval);
+        const asientoLiberado = selectedSeat;
+        setSelectedSeat(null);
+        setReservaInicioMs(null);
+        setAvisoExpiracion(
+          `El tiempo de reserva expiró y el asiento #${asientoLiberado} fue liberado automáticamente. Selecciona un asiento disponible para continuar.`
+        );
+        if (selectedRuta && selectedOrigenId && selectedDestinoId) {
+          dataService
+            .liberarReservasExpiradas(selectedRuta.id)
+            .then(() =>
+              dataService.fetchAsientosOcupadosEnTramo(
+                selectedRuta.id,
+                selectedOrigenId,
+                selectedDestinoId
+              )
+            )
+            .then((res) => {
+              if (res.data) setOccupiedSeats(res.data);
+            })
+            .catch(() => {});
+        }
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [selectedSeat, boletoGenerado, selectedRuta, selectedOrigenId, selectedDestinoId]);
+
   const handleCambioOrigen = (nuevoOrigenId: string) => {
     setSelectedOrigenId(nuevoOrigenId);
     if (selectedFrecuencia && selectedRuta) {
@@ -506,8 +605,7 @@ function BusquedaContent() {
         selectedFrecuencia,
         selectedRuta.id,
         nuevoOrigenId,
-        selectedDestinoId,
-        secuenciaParadas
+        selectedDestinoId
       );
     }
   };
@@ -519,8 +617,7 @@ function BusquedaContent() {
         selectedFrecuencia,
         selectedRuta.id,
         selectedOrigenId,
-        nuevoDestinoId,
-        secuenciaParadas
+        nuevoDestinoId
       );
     }
   };
@@ -617,7 +714,7 @@ function BusquedaContent() {
       }
     }
 
-    if (metodoPago === 'transferencia' && !comprobanteFile && !comprobanteUrl.trim()) {
+    if (metodoPago === 'transferencia' && !esTaquilla && !comprobanteFile && !comprobanteUrl.trim()) {
       setErrorMsg('Adjunta el archivo de tu orden de pago / comprobante o ingresa el número de referencia.');
       return;
     }
@@ -627,6 +724,12 @@ function BusquedaContent() {
 
     try {
       let finalComprobanteUrl: string | null = comprobanteUrl.trim() || null;
+      if (esTaquilla && !finalComprobanteUrl) {
+        finalComprobanteUrl =
+          metodoPago === 'efectivo'
+            ? 'EFECTIVO_TAQUILLA'
+            : 'TRANSFERENCIA_VERIFICADA_TAQUILLA';
+      }
 
       if (metodoPago === 'transferencia' && comprobanteFile) {
         const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg'];
@@ -672,9 +775,9 @@ function BusquedaContent() {
       }
 
       const estadoInicial =
-        metodoPago === 'transferencia'
-          ? 'PENDIENTE_APROBACION'
-          : 'COMPLETADO';
+        esTaquilla || metodoPago !== 'transferencia'
+          ? 'COMPLETADO'
+          : 'PENDIENTE_APROBACION';
 
       const nuevoBoleto = await dataService.createBoleto({
         rutaId: selectedRuta!.id,
@@ -686,7 +789,7 @@ function BusquedaContent() {
         metodoPago,
         comprobanteUrl: finalComprobanteUrl,
         estado: estadoInicial,
-        vendidoPor: 'online_publico',
+        vendidoPor: esTaquilla ? 'taquilla_oficinista' : 'online_publico',
         vendidoPorChoferId: null,
         paradaOrigenId: selectedOrigenId || null,
         paradaDestinoId: selectedDestinoId || null,
@@ -714,7 +817,7 @@ function BusquedaContent() {
               Búsqueda de Frecuencias y Paradas Intermedias
             </h1>
             <Badge variant="success">Operación Autorizada ANT</Badge>
-            
+
           </div>
           <p className="text-xs sm:text-sm text-neutral-600 mt-1">
             Consulta horarios de salida, paradas intermedias en ruta y disponibilidad de asientos por unidad.
@@ -723,7 +826,7 @@ function BusquedaContent() {
         <div className="flex items-center gap-2">
           <Link href="/pasajero">
             <Button variant="outline" size="sm">
-              Ver Mis Boletos
+              Casillero de Boletos
             </Button>
           </Link>
           <Link href="/login">
@@ -744,7 +847,7 @@ function BusquedaContent() {
           aria-label="Alternar panel lateral de filtros avanzados"
           className="flex items-center gap-2 text-sm font-bold text-brand-900 hover:text-brand-700 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 rounded-lg px-2 py-1"
         >
-          
+
           <span>{isMobileFiltersOpen ? 'Ocultar Filtros' : 'Filtros Avanzados'}</span>
           {conteoActivos > 0 && (
             <span className="bg-brand-600 text-white text-xs px-2 py-0.5 rounded-full font-bold">
@@ -767,13 +870,12 @@ function BusquedaContent() {
         <aside
           id="panel-filtros-avanzados"
           aria-label="Panel lateral de filtros avanzados"
-          className={`w-full lg:w-80 xl:w-88 flex-shrink-0 bg-white rounded-2xl border border-neutral-200 shadow-sm p-5 space-y-5 lg:sticky lg:top-4 transition-all duration-300 ${
-            isMobileFiltersOpen ? 'block' : 'hidden lg:block'
-          }`}
+          className={`w-full lg:w-80 xl:w-88 flex-shrink-0 bg-white rounded-2xl border border-neutral-200 shadow-sm p-5 space-y-5 lg:sticky lg:top-4 transition-all duration-300 ${isMobileFiltersOpen ? 'block' : 'hidden lg:block'
+            }`}
         >
           <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
             <div className="flex items-center gap-2">
-              
+
               <h2 className="text-base font-extrabold text-neutral-900 tracking-tight">
                 Filtros de Búsqueda
               </h2>
@@ -1118,157 +1220,168 @@ function BusquedaContent() {
               </div>
 
               {filteredFrecuencias.length === 0 ? (
-            /* ======================================================== */
-            /* ESTADO VACÍO ("Sin resultados para este filtro") */
-            /* ======================================================== */
-            <div className="bg-white p-12 text-center rounded-2xl border-2 border-dashed border-neutral-300 space-y-4">
-              <div className="w-16 h-16 bg-brand-50 text-brand-600 rounded-full flex items-center justify-center mx-auto text-3xl">
-                
-              </div>
-              <div>
-                <h3 className="text-xl font-black text-neutral-900">
-                  Sin resultados para este filtro
-                </h3>
-                <p className="text-sm text-neutral-500 max-w-md mx-auto mt-1">
-                  No se encontraron itinerarios que coincidan con la combinación de filtros seleccionada. Intenta ajustar la cooperativa, el tipo de asiento, el chasis o el tipo de viaje.
-                </p>
-              </div>
-              <div className="pt-2">
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handleLimpiarFiltros}
-                  className="font-bold"
-                >
-                  Limpiar filtros
-                </Button>
-              </div>
-            </div>
-          ) : (
-            /* Cuadrícula de Tarjetas de Frecuencias */
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {filteredFrecuencias.map((frec) => {
-                const coop = getCoop(frec.cooperativaId);
-                const paradasFrec = paradas.filter((p) => p.frecuenciaId === frec.id);
-                const busAsociado =
-                  buses.find((b) => b.cooperativaId === frec.cooperativaId) || buses[0];
+                /* ======================================================== */
+                /* ESTADO VACÍO ("Sin resultados para este filtro") */
+                /* ======================================================== */
+                <div className="bg-white p-12 text-center rounded-2xl border-2 border-dashed border-neutral-300 space-y-4">
+                  <div className="w-16 h-16 bg-brand-50 text-brand-600 rounded-full flex items-center justify-center mx-auto text-3xl">
 
-                return (
-                  <Card
-                    key={frec.id}
-                    className="hover:shadow-lg transition-all border border-neutral-200 overflow-hidden flex flex-col justify-between rounded-2xl"
-                  >
-                    <div>
-                      {/* Cabecera de la Tarjeta */}
-                      <div className="bg-brand-900 p-4 text-white">
-                        <div className="flex items-center justify-between text-xs text-brand-200 mb-1">
-                          <span className="font-bold">{coop?.nombre || 'Cooperativa'}</span>
-                          <span className="font-mono bg-brand-800/80 px-2 py-0.5 rounded text-[10px]">
-                            {frec.resolucionANT || 'ANT-CERT'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between mt-2">
-                          <div className="text-lg font-black">{frec.origen}</div>
-                          <div className="text-xs text-brand-300 px-2 flex items-center">
-                            <span className="h-px w-5 bg-brand-400 mr-1" />
-                            <span>{frec.duracion || 'En ruta'}</span>
-                            <span className="h-px w-5 bg-brand-400 ml-1" />
-                          </div>
-                          <div className="text-lg font-black">{frec.destino}</div>
-                        </div>
-                      </div>
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-black text-neutral-900">
+                      Sin resultados para este filtro
+                    </h3>
+                    <p className="text-sm text-neutral-500 max-w-md mx-auto mt-1">
+                      No se encontraron itinerarios que coincidan con la combinación de filtros seleccionada. Intenta ajustar la cooperativa, el tipo de asiento, el chasis o el tipo de viaje.
+                    </p>
+                  </div>
+                  <div className="pt-2">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleLimpiarFiltros}
+                      className="font-bold"
+                    >
+                      Limpiar filtros
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                /* Cuadrícula de Tarjetas de Frecuencias */
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {filteredFrecuencias.map((frec) => {
+                    const coop = getCoop(frec.cooperativaId);
+                    const paradasFrec = paradas.filter((p) => p.frecuenciaId === frec.id);
+                    const busAsociado =
+                      buses.find((b) => b.cooperativaId === frec.cooperativaId) || buses[0];
+                    const esDestacada = destacadasIds.includes(frec.id);
 
-                      <CardContent className="pt-4 space-y-3">
-                        <div className="flex items-center justify-between text-sm">
-                          <span className="text-neutral-500">Hora de salida:</span>
-                          <span className="font-bold text-neutral-900 text-base">{frec.hora}</span>
-                        </div>
-
-                        <div className="flex items-center justify-between text-sm">
-                          <span className="text-neutral-500">Modalidad de Viaje:</span>
-                          <span
-                            className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                              (frec.tipoViaje || '').toLowerCase().includes('directo')
-                                ? 'bg-success-100 text-success-800'
-                                : 'bg-neutral-100 text-neutral-800'
-                            }`}
-                          >
-                            {frec.tipoViaje || (paradasFrec.length > 0 ? 'Con paradas' : 'Directo')}
-                          </span>
-                        </div>
-
-                        {/* Detalles del Bus Asociado (Chasis, Carrocería, Asientos VIP) */}
-                        {busAsociado && (
-                          <div className="bg-neutral-50 p-2.5 rounded-xl border border-neutral-200 text-xs space-y-1">
-                            <div className="flex items-center justify-between font-medium text-neutral-700">
-                              <span>Bus / Chasis:</span>
-                              <span className="font-bold text-neutral-900">
-                                {busAsociado.marca || busAsociado.chasis || 'Unidad Autorizada'}
+                    return (
+                      <Card
+                        key={frec.id}
+                        className={`hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between rounded-2xl ${
+                          esDestacada
+                            ? 'border-2 border-amber-400 ring-2 ring-amber-200/60'
+                            : 'border border-neutral-200'
+                        }`}
+                      >
+                        <div>
+                          {/* Cabecera de la Tarjeta */}
+                          <div className="bg-brand-900 p-4 text-white">
+                            <div className="flex items-center justify-between text-xs text-brand-200 mb-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold">{coop?.nombre || 'Cooperativa'}</span>
+                                {esDestacada && (
+                                  <span className="bg-amber-400 text-amber-950 font-black px-2 py-0.5 rounded-full text-[10px]">
+                                    ★ Destacada
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono bg-brand-800/80 px-2 py-0.5 rounded text-[10px]">
+                                {frec.resolucionANT || 'ANT-CERT'}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between text-[11px] text-neutral-500">
-                              <span>Carrocería:</span>
-                              <span>{busAsociado.carroceria || 'Estándar ANT'}</span>
-                            </div>
-                            <div className="flex items-center justify-between text-[11px] pt-0.5">
-                              <span>Servicio VIP:</span>
-                              {(busAsociado.asientosVIP ?? 0) > 0 ? (
-                                <span className="font-bold text-accent-700 bg-accent-100 px-1.5 py-0.2 rounded">
-                                  ★ {busAsociado.asientosVIP} asientos VIP
-                                </span>
-                              ) : (
-                                <span className="text-neutral-500">Solo Normal</span>
-                              )}
+                            <div className="flex items-center justify-between mt-2">
+                              <div className="text-lg font-black">{frec.origen}</div>
+                              <div className="text-xs text-brand-300 px-2 flex items-center">
+                                <span className="h-px w-5 bg-brand-400 mr-1" />
+                                <span>{frec.duracion || 'En ruta'}</span>
+                                <span className="h-px w-5 bg-brand-400 ml-1" />
+                              </div>
+                              <div className="text-lg font-black">{frec.destino}</div>
                             </div>
                           </div>
-                        )}
 
-                        {/* Escalas intermedias registradas */}
-                        {paradasFrec.length > 0 && (
-                          <div className="bg-brand-50/70 p-2.5 rounded-xl border border-brand-100 text-xs">
-                            <span className="font-bold text-brand-900 block mb-1">
-                              {paradasFrec.length} Parada(s) Intermedia(s):
-                            </span>
-                            <div className="flex flex-wrap gap-1">
-                              {paradasFrec.map((p) => (
-                                <span
-                                  key={p.id}
-                                  className="bg-white text-brand-800 text-[10px] font-semibold px-2 py-0.5 rounded border border-brand-200"
-                                >
-                                  #{p.orden} {p.ciudad}
-                                </span>
-                              ))}
+                          <CardContent className="pt-4 space-y-3">
+                            <div className="flex items-center justify-between text-sm">
+                              <span className="text-neutral-500">Hora de salida:</span>
+                              <span className="font-bold text-neutral-900 text-base">{frec.hora}</span>
                             </div>
-                          </div>
-                        )}
 
-                        <div className="flex items-center justify-between text-sm border-t border-neutral-100 pt-2">
-                          <span className="text-neutral-500">Tarifa Ruta Completa:</span>
-                          <span className="font-extrabold text-brand-600 text-lg">
-                            ${frec.precioBase.toFixed(2)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs text-accent-700 bg-accent-50 px-2 py-1.5 rounded-lg border border-accent-200">
-                          <span>Tarifas por tramos y 50% de descuento ANT disponibles</span>
-                        </div>
-                      </CardContent>
-                    </div>
+                            <div className="flex items-center justify-between text-sm">
+                              <span className="text-neutral-500">Modalidad de Viaje:</span>
+                              <span
+                                className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${(frec.tipoViaje || '').toLowerCase().includes('directo')
+                                  ? 'bg-success-100 text-success-800'
+                                  : 'bg-neutral-100 text-neutral-800'
+                                  }`}
+                              >
+                                {frec.tipoViaje || (paradasFrec.length > 0 ? 'Con paradas' : 'Directo')}
+                              </span>
+                            </div>
 
-                    <div className="p-4 bg-neutral-50 border-t border-neutral-100">
-                      <Button
-                        variant="primary"
-                        className="w-full font-bold shadow-sm"
-                        onClick={() => handleOpenBooking(frec)}
-                      >
-                        {authUserId
-                          ? 'Seleccionar Tramo y Comprar Boleto'
-                          : 'Consultar Tramos, Tarifas y Asientos'}
-                      </Button>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
+                            {/* Detalles del Bus Asociado (Chasis, Carrocería, Asientos VIP) */}
+                            {busAsociado && (
+                              <div className="bg-neutral-50 p-2.5 rounded-xl border border-neutral-200 text-xs space-y-1">
+                                <div className="flex items-center justify-between font-medium text-neutral-700">
+                                  <span>Bus / Chasis:</span>
+                                  <span className="font-bold text-neutral-900">
+                                    {busAsociado.marca || busAsociado.chasis || 'Unidad Autorizada'}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-neutral-500">
+                                  <span>Carrocería:</span>
+                                  <span>{busAsociado.carroceria || 'Estándar ANT'}</span>
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] pt-0.5">
+                                  <span>Servicio VIP:</span>
+                                  {(busAsociado.asientosVIP ?? 0) > 0 ? (
+                                    <span className="font-bold text-accent-700 bg-accent-100 px-1.5 py-0.2 rounded">
+                                      ★ {busAsociado.asientosVIP} asientos VIP
+                                    </span>
+                                  ) : (
+                                    <span className="text-neutral-500">Solo Normal</span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Escalas intermedias registradas */}
+                            {paradasFrec.length > 0 && (
+                              <div className="bg-brand-50/70 p-2.5 rounded-xl border border-brand-100 text-xs">
+                                <span className="font-bold text-brand-900 block mb-1">
+                                  {paradasFrec.length} Parada(s) Intermedia(s):
+                                </span>
+                                <div className="flex flex-wrap gap-1">
+                                  {paradasFrec.map((p) => (
+                                    <span
+                                      key={p.id}
+                                      className="bg-white text-brand-800 text-[10px] font-semibold px-2 py-0.5 rounded border border-brand-200"
+                                    >
+                                      #{p.orden} {p.ciudad}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-between text-sm border-t border-neutral-100 pt-2">
+                              <span className="text-neutral-500">Tarifa Ruta Completa:</span>
+                              <span className="font-extrabold text-brand-600 text-lg">
+                                ${frec.precioBase.toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-xs text-accent-700 bg-accent-50 px-2 py-1.5 rounded-lg border border-accent-200">
+                              <span>Tarifas por tramos y 50% de descuento ANT disponibles</span>
+                            </div>
+                          </CardContent>
+                        </div>
+
+                        <div className="p-4 bg-neutral-50 border-t border-neutral-100">
+                          <Button
+                            variant="primary"
+                            className="w-full font-bold shadow-sm"
+                            onClick={() => handleOpenBooking(frec)}
+                          >
+                            {authUserId
+                              ? 'Seleccionar Tramo y Comprar Boleto'
+                              : 'Consultar Tramos, Tarifas y Asientos'}
+                          </Button>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
               )}
             </>
           )}
@@ -1318,60 +1431,141 @@ function BusquedaContent() {
                     </h3>
                     <p className="text-sm text-neutral-600">
                       {boletoGenerado.estado === 'PENDIENTE_APROBACION'
-                        ? 'Tu comprobante fue enviado a ventanilla para validación. Una vez aprobado por el oficinista podrás descargar el QR en Mis Boletos.'
-                        : 'Presenta este código QR y tu cédula original al abordar la unidad.'}
+                        ? 'Tu comprobante fue enviado a ventanilla para validación. Una vez aprobado por el personal de oficina podrás descargar el pase de abordar en tu Casillero de Boletos.'
+                        : 'Presenta este código QR y tu cédula de identidad original al abordar la unidad.'}
                     </p>
                   </div>
 
-                  <div className="bg-neutral-50 border-2 border-dashed border-neutral-300 p-6 rounded-2xl max-w-sm mx-auto shadow-sm">
-                    <div className="flex justify-center mb-4">
-                      <QRCodeSVG
-                        value={boletoGenerado.codigoQr || boletoGenerado.id}
-                        size={180}
-                        level="H"
-                        includeMargin={true}
-                      />
+                  <div
+                    id="boleto-impresion-taquilla"
+                    className="bg-white border-2 border-dashed border-neutral-300 p-6 rounded-2xl max-w-sm mx-auto shadow-sm text-neutral-800"
+                  >
+                    <div className="flex justify-between items-center border-b border-neutral-200 pb-2 mb-3">
+                      <div className="text-left">
+                        <span className="text-[10px] uppercase font-bold text-brand-600 block">
+                          Cooperativa de Transportes
+                        </span>
+                        <h4 className="text-sm font-black text-neutral-900">
+                          {getCoop(selectedFrecuencia.cooperativaId)?.nombre || 'Ambato Express'}
+                        </h4>
+                      </div>
+                      <Badge
+                        variant={
+                          puedeGenerarOMostrarQr(boletoGenerado.estado) ? 'success' : 'warning'
+                        }
+                      >
+                        {puedeGenerarOMostrarQr(boletoGenerado.estado)
+                          ? 'Pase de Abordaje'
+                          : 'Pago en Validación'}
+                      </Badge>
                     </div>
-                    <div className="font-mono text-xs font-bold text-brand-800 bg-brand-100 py-1 px-2 rounded mb-3">
-                      {boletoGenerado.codigoQr}
-                    </div>
+
+                    {puedeGenerarOMostrarQr(boletoGenerado.estado) ? (
+                      <>
+                        <div className="flex justify-center mb-3 p-3 bg-white rounded-xl shadow-inner border border-neutral-100">
+                          <QRCodeSVG
+                            value={boletoGenerado.codigoQr || boletoGenerado.id}
+                            size={190}
+                            level="H"
+                            includeMargin={true}
+                          />
+                        </div>
+                        <div className="font-mono text-xs font-bold text-brand-800 bg-brand-50 border border-brand-200 py-1 px-2 rounded mb-3">
+                          {boletoGenerado.codigoQr}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="mb-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-1">
+                        <p className="text-xs font-black text-amber-900">
+                          🔒 Código QR bloqueado hasta aprobación de pago
+                        </p>
+                        <p className="text-[11px] text-amber-800 leading-relaxed">
+                          Por seguridad (RFC-009), el código QR y la descarga del pase de abordaje solo se habilitan cuando oficina aprueba tu comprobante de transferencia.
+                        </p>
+                      </div>
+                    )}
                     <div className="text-left text-xs space-y-1.5 text-neutral-700">
-                      <div>
-                        <strong>Pasajero:</strong> {boletoGenerado.pasajeroNombre}
+                      <div className="flex justify-between">
+                        <strong>Pasajero:</strong>
+                        <span className="font-bold text-neutral-900">{boletoGenerado.pasajeroNombre}</span>
                       </div>
-                      <div>
-                        <strong>Cédula:</strong> {boletoGenerado.pasajeroCedula} ({cedulaInfo?.provincia || 'Ecuador'})
+                      <div className="flex justify-between">
+                        <strong>Cédula:</strong>
+                        <span>{boletoGenerado.pasajeroCedula} ({cedulaInfo?.provincia || 'Ecuador'})</span>
                       </div>
-                      <div>
+                      <div className="flex justify-between items-center">
                         <strong>Tarifa / Beneficio:</strong>{' '}
                         <Badge variant="cooperativa">
                           {boletoGenerado.tipoPasajero?.toUpperCase() || 'GENERAL'}
                         </Badge>
                       </div>
-                      <div>
-                        <strong>Asiento:</strong> #{boletoGenerado.asiento}
+                      <div className="flex justify-between">
+                        <strong>Asiento:</strong>
+                        <span className="font-black text-brand-700 text-sm">#{boletoGenerado.asiento}</span>
                       </div>
-                      <div>
-                        <strong>Tramo:</strong> {nombreOrigen} ➔ {nombreDestino}
+                      <div className="flex justify-between">
+                        <strong>Tramo:</strong>
+                        <span>{nombreOrigen} ➔ {nombreDestino}</span>
                       </div>
-                      <div>
-                        <strong>Descuento Legal:</strong> -${(boletoGenerado.descuento || 0).toFixed(2)}
+                      <div className="flex justify-between">
+                        <strong>Descuento Legal:</strong>
+                        <span className="text-success-700">-${(boletoGenerado.descuento || 0).toFixed(2)}</span>
                       </div>
-                      <div>
-                        <strong>Total Pagado:</strong> ${boletoGenerado.precio.toFixed(2)}
+                      <div className="flex justify-between border-t border-neutral-200 pt-1.5 text-sm font-bold">
+                        <span>Total Pagado:</span>
+                        <span className="text-brand-900">${boletoGenerado.precio.toFixed(2)}</span>
                       </div>
-                      <div>
-                        <strong>Resolución ANT:</strong> {selectedFrecuencia.resolucionANT || 'ANT-CERT'}
+                      <div className="text-[10px] text-neutral-500 pt-1 text-center">
+                        Resolución ANT: {selectedFrecuencia.resolucionANT || 'ANT-CERT-2026'} · Válido con Cédula Original
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex justify-center gap-3 pt-4">
-                    <Link href="/pasajero">
-                      <Button variant="primary">Ir a Mi Casillero de Boletos</Button>
-                    </Link>
+                  <div className="flex flex-wrap justify-center gap-3 pt-4">
+                    {/* Botón de impresión directa: solo habilitado si el pago está aprobado (RFC-009) */}
+                    {puedeGenerarOMostrarQr(boletoGenerado.estado) && (
+                      <Button
+                        variant="primary"
+                        onClick={() => window.print()}
+                        className="bg-brand-600 hover:bg-brand-700 text-white font-bold flex items-center gap-2"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                        </svg>
+                        Imprimir Boleto con QR
+                      </Button>
+                    )}
+
+                    {esTaquilla ? (
+                      <>
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setBoletoGenerado(null);
+                            setSelectedSeat(null);
+                            setNombre('');
+                            setCedula('');
+                            setCedulaInfo(null);
+                            setComprobanteUrl('');
+                            setComprobanteFile(null);
+                            setErrorMsg(null);
+                          }}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                        >
+                          + Vender Siguiente Boleto
+                        </Button>
+                        <Link href="/oficina">
+                          <Button variant="outline">Ir a Ventanilla (Oficina)</Button>
+                        </Link>
+                      </>
+                    ) : (
+                      <Link href="/pasajero">
+                        <Button variant="primary">Ir a Mi Casillero de Boletos</Button>
+                      </Link>
+                    )}
+
                     <Button variant="outline" onClick={handleCloseBooking}>
-                      Cerrar y Volver
+                      Cerrar
                     </Button>
                   </div>
                 </div>
@@ -1404,8 +1598,8 @@ function BusquedaContent() {
                               {p.tipo === 'origen'
                                 ? `${p.ciudad} (Terminal Origen)`
                                 : p.tipo === 'destino'
-                                ? `${p.ciudad} (Terminal Destino)`
-                                : `${p.ciudad} (Escala #${p.orden})`}
+                                  ? `${p.ciudad} (Terminal Destino)`
+                                  : `${p.ciudad} (Escala #${p.orden})`}
                             </option>
                           ))}
                         </select>
@@ -1429,8 +1623,8 @@ function BusquedaContent() {
                               {p.tipo === 'origen'
                                 ? `${p.ciudad} (Terminal Origen)`
                                 : p.tipo === 'destino'
-                                ? `${p.ciudad} (Terminal Destino)`
-                                : `${p.ciudad} (Escala #${p.orden})`}
+                                  ? `${p.ciudad} (Terminal Destino)`
+                                  : `${p.ciudad} (Escala #${p.orden})`}
                             </option>
                           ))}
                         </select>
@@ -1440,7 +1634,7 @@ function BusquedaContent() {
                     {/* Alertas de Validación o Resumen de Tarifa Proporcional */}
                     {errorTramo ? (
                       <div className="mt-3 p-3 bg-brand-100 text-brand-800 text-xs rounded-xl border border-brand-300 flex items-center gap-2 font-semibold">
-                        
+
                         <span>{errorTramo}</span>
                       </div>
                     ) : calculoTramo ? (
@@ -1471,6 +1665,21 @@ function BusquedaContent() {
                       <p className="text-xs text-neutral-500 mb-3">
                         Asientos disponibles calculados exclusivamente para el tramo {nombreOrigen} ➔ {nombreDestino}.
                       </p>
+                      {selectedSeat !== null && reservaInicioMs !== null && !boletoGenerado && (
+                        <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-900">
+                          <span className="font-semibold">
+                            ⏱ Reserva temporal de asiento #{selectedSeat}
+                          </span>
+                          <span className="font-mono font-black text-amber-950">
+                            {formatearTemporizadorMMSS(segundosRestantes)}
+                          </span>
+                        </div>
+                      )}
+                      {avisoExpiracion && (
+                        <div className="mb-3 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+                          {avisoExpiracion}
+                        </div>
+                      )}
                       <SeatSelector
                         capacidad={selectedBus?.capacidad || 40}
                         asientosVIP={selectedBus ? selectedBus.asientosVIP : 8}
@@ -1537,416 +1746,440 @@ function BusquedaContent() {
                           </div>
                         </div>
                       ) : (
-                      <form onSubmit={handleConfirmPurchase} className="space-y-4">
-                        <h3 className="text-base font-bold text-neutral-900 mb-1">
-                          3. Datos del Pasajero y Validación ANT
-                        </h3>
+                        <form onSubmit={handleConfirmPurchase} className="space-y-4">
+                          <h3 className="text-base font-bold text-neutral-900 mb-1">
+                            3. Datos del Pasajero y Validación ANT
+                          </h3>
 
-                        {errorMsg && (
-                          <div className="p-3 bg-brand-50 text-brand-700 text-xs rounded-xl border border-brand-200 font-semibold">
-                            {errorMsg}
+                          {errorMsg && (
+                            <div className="p-3 bg-brand-50 text-brand-700 text-xs rounded-xl border border-brand-200 font-semibold">
+                              {errorMsg}
+                            </div>
+                          )}
+
+                          <div>
+                            <label
+                              htmlFor="pasajero-nombre"
+                              className="block text-xs font-bold text-neutral-700 uppercase mb-1"
+                            >
+                              Nombres y Apellidos Completos *
+                            </label>
+                            <input
+                              type="text"
+                              id="pasajero-nombre"
+                              required
+                              value={nombre}
+                              onChange={(e) => setNombre(e.target.value)}
+                              placeholder="Ej: Andrés Toasa"
+                              className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500"
+                            />
                           </div>
-                        )}
 
-                        <div>
-                          <label
-                            htmlFor="pasajero-nombre"
-                            className="block text-xs font-bold text-neutral-700 uppercase mb-1"
-                          >
-                            Nombres y Apellidos Completos *
-                          </label>
-                          <input
-                            type="text"
-                            id="pasajero-nombre"
-                            required
-                            value={nombre}
-                            onChange={(e) => setNombre(e.target.value)}
-                            placeholder="Ej: Andrés Toasa"
-                            className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500"
-                          />
-                        </div>
-
-                        {/* Campo de Cédula con Validación en Tiempo Real (Módulo 10) */}
-                        <div>
-                          <label
-                            htmlFor="pasajero-cedula"
-                            className="block text-xs font-bold text-neutral-700 uppercase mb-1"
-                          >
-                            Cédula Ecuatoriana (Módulo 10 Registro Civil) *
-                          </label>
-                          <input
-                            type="text"
-                            id="pasajero-cedula"
-                            required
-                            maxLength={10}
-                            value={cedula}
-                            onChange={(e) => handleCedulaChange(e.target.value)}
-                            placeholder="Ej: 1804567897"
-                            className={`w-full text-sm border rounded-lg px-3 py-2 font-mono tracking-wider focus:ring-2 ${
-                              cedulaInfo?.valida
+                          {/* Campo de Cédula con Validación en Tiempo Real (Módulo 10) */}
+                          <div>
+                            <label
+                              htmlFor="pasajero-cedula"
+                              className="block text-xs font-bold text-neutral-700 uppercase mb-1"
+                            >
+                              Cédula Ecuatoriana (Módulo 10 Registro Civil) *
+                            </label>
+                            <input
+                              type="text"
+                              id="pasajero-cedula"
+                              required
+                              maxLength={10}
+                              value={cedula}
+                              onChange={(e) => handleCedulaChange(e.target.value)}
+                              placeholder="Ej: 1804567897"
+                              className={`w-full text-sm border rounded-lg px-3 py-2 font-mono tracking-wider focus:ring-2 ${cedulaInfo?.valida
                                 ? 'border-success-500 bg-success-50/40 focus:ring-success-500'
                                 : cedulaInfo && !cedulaInfo.valida
-                                ? 'border-brand-400 bg-brand-50/40 focus:ring-brand-500'
-                                : 'border-neutral-300 focus:ring-brand-500'
-                            }`}
-                          />
-                          {cedulaInfo && (
-                            <div className="mt-1.5 flex items-center gap-1.5 text-xs">
-                              {cedulaInfo.valida ? (
-                                <span className="text-success-700 font-semibold flex items-center gap-1">
-                                  <span>✔</span>
-                                  <span>Cédula legítima de la provincia de {cedulaInfo.provincia}</span>
-                                </span>
-                              ) : (
-                                <span className="text-brand-600 font-medium flex items-center gap-1">
-                                  <span>✖</span>
-                                  <span>{cedulaInfo.mensaje}</span>
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Fecha de Nacimiento para Validación de Edad ANT */}
-                        <div>
-                          <label
-                            htmlFor="pasajero-fecha-nac"
-                            className="block text-xs font-bold text-neutral-700 uppercase mb-1"
-                          >
-                            Fecha de Nacimiento (Para cálculo automático de tarifa preferencial ANT)
-                          </label>
-                          <input
-                            type="date"
-                            id="pasajero-fecha-nac"
-                            value={fechaNacimiento}
-                            onChange={(e) => setFechaNacimiento(e.target.value)}
-                            className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500"
-                          />
-                          {edadCalculada !== null && edadCalculada >= 0 && (
-                            <div className="mt-1 text-xs">
-                              {edadCalculada < 18 ? (
-                                <span className="text-brand-700 font-bold bg-brand-100 px-2 py-0.5 rounded">
-                                  Menor de Edad ({edadCalculada} años) - 50% de Descuento por Ley ANT
-                                </span>
-                              ) : edadCalculada >= 65 ? (
-                                <span className="text-accent-800 font-bold bg-accent-100 px-2 py-0.5 rounded">
-                                  Adulto Mayor ({edadCalculada} años) - 50% de Descuento por Ley ANT
-                                </span>
-                              ) : (
-                                <span className="text-neutral-600">
-                                  Adulto ({edadCalculada} años) - Tarifa General
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Opción de Discapacidad */}
-                        <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200 space-y-2">
-                          <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-neutral-800">
-                            <input
-                              type="checkbox"
-                              checked={esDiscapacitado}
-                              onChange={(e) => setEsDiscapacitado(e.target.checked)}
-                              className="rounded text-brand-600 focus:ring-brand-500 w-4 h-4"
+                                  ? 'border-brand-400 bg-brand-50/40 focus:ring-brand-500'
+                                  : 'border-neutral-300 focus:ring-brand-500'
+                                }`}
                             />
-                            <span>Persona con Discapacidad (Ley Orgánica de Discapacidades)</span>
-                          </label>
-
-                          {esDiscapacitado && (
-                            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-neutral-200">
-                              <div>
-                                <label
-                                  htmlFor="pasajero-discapacidad-pct"
-                                  className="block text-[11px] font-semibold text-neutral-600"
-                                >
-                                  % Discapacidad (mínimo 30%)
-                                </label>
-                                <input
-                                  type="number"
-                                  id="pasajero-discapacidad-pct"
-                                  min={30}
-                                  max={100}
-                                  value={porcentajeDiscapacidad}
-                                  onChange={(e) => setPorcentajeDiscapacidad(Number(e.target.value))}
-                                  className="w-full text-xs border border-neutral-300 rounded px-2 py-1 bg-white"
-                                />
+                            {cedulaInfo && (
+                              <div className="mt-1.5 flex items-center gap-1.5 text-xs">
+                                {cedulaInfo.valida ? (
+                                  <span className="text-success-700 font-semibold flex items-center gap-1">
+                                    <span>✔</span>
+                                    <span>Cédula legítima de la provincia de {cedulaInfo.provincia}</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-brand-600 font-medium flex items-center gap-1">
+                                    <span>✖</span>
+                                    <span>{cedulaInfo.mensaje}</span>
+                                  </span>
+                                )}
                               </div>
-                              <div>
-                                <label
-                                  htmlFor="pasajero-conadis"
-                                  className="block text-[11px] font-semibold text-neutral-600"
-                                >
-                                  N° Carnet CONADIS / MSP
-                                </label>
-                                <input
-                                  type="text"
-                                  id="pasajero-conadis"
-                                  placeholder="Ej: CONADIS-0456"
-                                  value={carnetConadis}
-                                  onChange={(e) => setCarnetConadis(e.target.value)}
-                                  className="w-full text-xs border border-neutral-300 rounded px-2 py-1 bg-white"
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </div>
+                            )}
+                          </div>
 
-                        {/* Método de Pago */}
-                        <div>
-                          <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
-                            Método de Pago
-                          </label>
-                          <div className="grid grid-cols-3 gap-2">
-                            {(['tarjeta', 'transferencia', 'efectivo'] as const).map((method) => (
-                              <button
-                                key={method}
-                                type="button"
-                                onClick={() => setMetodoPago(method)}
-                                className={`py-2 px-2 text-xs font-bold rounded-lg border capitalize transition-all ${
-                                  metodoPago === method
+                          {/* Fecha de Nacimiento para Validación de Edad ANT */}
+                          <div>
+                            <label
+                              htmlFor="pasajero-fecha-nac"
+                              className="block text-xs font-bold text-neutral-700 uppercase mb-1"
+                            >
+                              Fecha de Nacimiento (Para cálculo automático de tarifa preferencial ANT)
+                            </label>
+                            <input
+                              type="date"
+                              id="pasajero-fecha-nac"
+                              value={fechaNacimiento}
+                              onChange={(e) => setFechaNacimiento(e.target.value)}
+                              className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500"
+                            />
+                            {edadCalculada !== null && edadCalculada >= 0 && (
+                              <div className="mt-1 text-xs">
+                                {edadCalculada < 18 ? (
+                                  <span className="text-brand-700 font-bold bg-brand-100 px-2 py-0.5 rounded">
+                                    Menor de Edad ({edadCalculada} años) - 50% de Descuento por Ley ANT
+                                  </span>
+                                ) : edadCalculada >= 65 ? (
+                                  <span className="text-accent-800 font-bold bg-accent-100 px-2 py-0.5 rounded">
+                                    Adulto Mayor ({edadCalculada} años) - 50% de Descuento por Ley ANT
+                                  </span>
+                                ) : (
+                                  <span className="text-neutral-600">
+                                    Adulto ({edadCalculada} años) - Tarifa General
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Opción de Discapacidad */}
+                          <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200 space-y-2">
+                            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-neutral-800">
+                              <input
+                                type="checkbox"
+                                checked={esDiscapacitado}
+                                onChange={(e) => setEsDiscapacitado(e.target.checked)}
+                                className="rounded text-brand-600 focus:ring-brand-500 w-4 h-4"
+                              />
+                              <span>Persona con Discapacidad (Ley Orgánica de Discapacidades)</span>
+                            </label>
+
+                            {esDiscapacitado && (
+                              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-neutral-200">
+                                <div>
+                                  <label
+                                    htmlFor="pasajero-discapacidad-pct"
+                                    className="block text-[11px] font-semibold text-neutral-600"
+                                  >
+                                    % Discapacidad (mínimo 30%)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    id="pasajero-discapacidad-pct"
+                                    min={30}
+                                    max={100}
+                                    value={porcentajeDiscapacidad}
+                                    onChange={(e) => setPorcentajeDiscapacidad(Number(e.target.value))}
+                                    className="w-full text-xs border border-neutral-300 rounded px-2 py-1 bg-white"
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    htmlFor="pasajero-conadis"
+                                    className="block text-[11px] font-semibold text-neutral-600"
+                                  >
+                                    N° Carnet CONADIS / MSP
+                                  </label>
+                                  <input
+                                    type="text"
+                                    id="pasajero-conadis"
+                                    placeholder="Ej: CONADIS-0456"
+                                    value={carnetConadis}
+                                    onChange={(e) => setCarnetConadis(e.target.value)}
+                                    className="w-full text-xs border border-neutral-300 rounded px-2 py-1 bg-white"
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Método de Pago */}
+                          <div>
+                            <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
+                              Método de Pago
+                            </label>
+                            <div className="grid grid-cols-3 gap-2">
+                              {(['tarjeta', 'transferencia', 'efectivo'] as const).map((method) => (
+                                <button
+                                  key={method}
+                                  type="button"
+                                  onClick={() => setMetodoPago(method)}
+                                  className={`py-2 px-2 text-xs font-bold rounded-lg border capitalize transition-all ${metodoPago === method
                                     ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
                                     : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50'
-                                }`}
-                              >
-                                {method === 'tarjeta'
-                                  ? 'Tarjeta'
-                                  : method === 'transferencia'
-                                  ? 'Transferencia'
-                                  : 'En Taquilla'}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {metodoPago === 'tarjeta' && (
-                          <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200 space-y-2.5 text-xs">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-neutral-900">
-                                Pago con Tarjeta de Débito o Crédito
-                              </span>
-                              <span className="text-[10px] font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded border border-brand-200">
-                                Aprobación inmediata
-                              </span>
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="card-number"
-                                className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
-                              >
-                                Número de Tarjeta *
-                              </label>
-                              <input
-                                id="card-number"
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={19}
-                                placeholder="4532 •••• •••• ••••"
-                                value={cardNumber}
-                                onChange={(e) => {
-                                  const digits = e.target.value.replace(/\D/g, '').slice(0, 16);
-                                  const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-                                  setCardNumber(formatted);
-                                }}
-                                className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono tracking-wider focus:ring-2 focus:ring-brand-500"
-                              />
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                              <div className="sm:col-span-1">
-                                <label
-                                  htmlFor="card-holder"
-                                  className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                    }`}
                                 >
-                                  Titular *
-                                </label>
-                                <input
-                                  id="card-holder"
-                                  type="text"
-                                  placeholder="Nombre en tarjeta"
-                                  value={cardHolder}
-                                  onChange={(e) => setCardHolder(e.target.value)}
-                                  className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-brand-500"
-                                />
+                                  {method === 'tarjeta'
+                                    ? 'Tarjeta'
+                                    : method === 'transferencia'
+                                      ? 'Transferencia'
+                                      : 'En Taquilla'}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {metodoPago === 'tarjeta' && (
+                            <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200 space-y-2.5 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-neutral-900">
+                                  Pago con Tarjeta de Débito o Crédito
+                                </span>
+                                <span className="text-[10px] font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded border border-brand-200">
+                                  Aprobación inmediata
+                                </span>
                               </div>
 
                               <div>
                                 <label
-                                  htmlFor="card-expiry"
+                                  htmlFor="card-number"
                                   className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
                                 >
-                                  Vencimiento (MM/AA) *
+                                  Número de Tarjeta *
                                 </label>
                                 <input
-                                  id="card-expiry"
+                                  id="card-number"
                                   type="text"
                                   inputMode="numeric"
-                                  maxLength={5}
-                                  placeholder="08/28"
-                                  value={cardExpiry}
+                                  maxLength={19}
+                                  placeholder="4532 •••• •••• ••••"
+                                  value={cardNumber}
                                   onChange={(e) => {
-                                    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
-                                    const formatted =
-                                      digits.length >= 3
-                                        ? `${digits.slice(0, 2)}/${digits.slice(2)}`
-                                        : digits;
-                                    setCardExpiry(formatted);
+                                    const digits = e.target.value.replace(/\D/g, '').slice(0, 16);
+                                    const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+                                    setCardNumber(formatted);
                                   }}
-                                  className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono focus:ring-2 focus:ring-brand-500"
+                                  className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono tracking-wider focus:ring-2 focus:ring-brand-500"
                                 />
                               </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div className="sm:col-span-1">
+                                  <label
+                                    htmlFor="card-holder"
+                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                  >
+                                    Titular *
+                                  </label>
+                                  <input
+                                    id="card-holder"
+                                    type="text"
+                                    placeholder="Nombre en tarjeta"
+                                    value={cardHolder}
+                                    onChange={(e) => setCardHolder(e.target.value)}
+                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-brand-500"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label
+                                    htmlFor="card-expiry"
+                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                  >
+                                    Vencimiento (MM/AA) *
+                                  </label>
+                                  <input
+                                    id="card-expiry"
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={5}
+                                    placeholder="08/28"
+                                    value={cardExpiry}
+                                    onChange={(e) => {
+                                      const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                      const formatted =
+                                        digits.length >= 3
+                                          ? `${digits.slice(0, 2)}/${digits.slice(2)}`
+                                          : digits;
+                                      setCardExpiry(formatted);
+                                    }}
+                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono focus:ring-2 focus:ring-brand-500"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label
+                                    htmlFor="card-cvv"
+                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                  >
+                                    CVV *
+                                  </label>
+                                  <input
+                                    id="card-cvv"
+                                    type="password"
+                                    inputMode="numeric"
+                                    maxLength={4}
+                                    placeholder="123"
+                                    value={cardCvv}
+                                    onChange={(e) =>
+                                      setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))
+                                    }
+                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono focus:ring-2 focus:ring-brand-500"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {metodoPago === 'transferencia' && (
+                            <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200 text-xs text-neutral-800 space-y-2.5">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-neutral-900">
+                                  Transferencia o Depósito Bancario
+                                </span>
+                                <span className="text-[10px] font-bold text-warning-800 bg-warning-50 px-2 py-0.5 rounded border border-warning-200">
+                                  Validación en ventanilla
+                                </span>
+                              </div>
+
+                              <div className="bg-white p-2.5 rounded-lg border border-neutral-200 space-y-0.5 text-[11px] text-neutral-700">
+                                <p>
+                                  <strong>Banco Pichincha</strong> · Cta. Corriente:{' '}
+                                  <span className="font-mono font-bold">2100456789</span>
+                                </p>
+                                <p>
+                                  <strong>Beneficiario:</strong>{' '}
+                                  {getCoop(selectedFrecuencia.cooperativaId)?.nombre ||
+                                    'Cooperativa de Transportes'}{' '}
+                                  (RUC: {getCoop(selectedFrecuencia.cooperativaId)?.ruc || '1890001234001'})
+                                </p>
+                              </div>
+
+                              {esTaquilla ? (
+                                <div className="bg-success-50 p-3 rounded-lg border border-success-200 text-xs text-success-800 flex items-start gap-2">
+                                  <span className="text-base leading-none">✔</span>
+                                  <div>
+                                    <strong className="block text-success-900 font-bold">Verificación Inmediata en Ventanilla</strong>
+                                    <span className="text-[11px] text-success-700">
+                                      El oficinista comprueba la transferencia en caja al instante. No es necesario subir comprobante y el número de referencia es opcional.
+                                    </span>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div>
+                                  <label
+                                    htmlFor="comprobante-file-modal"
+                                    className="block text-[11px] font-bold text-neutral-800 mb-1"
+                                  >
+                                    Subir Orden de Pago o Comprobante (PDF, PNG o JPG) *
+                                  </label>
+                                  <input
+                                    id="comprobante-file-modal"
+                                    type="file"
+                                    accept=".pdf, .png, .jpg, .jpeg"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0] || null;
+                                      setComprobanteFile(f);
+                                    }}
+                                    className="block w-full text-xs text-neutral-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brand-600 file:text-white hover:file:bg-brand-700 cursor-pointer bg-white border border-neutral-300 rounded-lg p-1"
+                                  />
+                                  {comprobanteFile && (
+                                    <p className="text-[11px] text-success-700 font-semibold mt-1">
+                                      ✔ Archivo adjunto: {comprobanteFile.name} (
+                                      {(comprobanteFile.size / 1024).toFixed(1)} KB)
+                                    </p>
+                                  )}
+                                </div>
+                              )}
 
                               <div>
                                 <label
-                                  htmlFor="card-cvv"
+                                  htmlFor="comprobante-num-modal"
                                   className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
                                 >
-                                  CVV *
+                                  {esTaquilla
+                                    ? 'Número de comprobante / referencia (opcional en taquilla)'
+                                    : 'Número de comprobante / referencia (opcional si subes el archivo)'}
                                 </label>
                                 <input
-                                  id="card-cvv"
-                                  type="password"
-                                  inputMode="numeric"
-                                  maxLength={4}
-                                  placeholder="123"
-                                  value={cardCvv}
-                                  onChange={(e) =>
-                                    setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))
-                                  }
-                                  className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono focus:ring-2 focus:ring-brand-500"
+                                  id="comprobante-num-modal"
+                                  type="text"
+                                  placeholder={esTaquilla ? 'Opcional (ej: Ref #123456 o en blanco)' : 'Ej: Comprobante #00458912'}
+                                  value={comprobanteUrl}
+                                  onChange={(e) => setComprobanteUrl(e.target.value)}
+                                  className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-1.5 bg-white focus:ring-2 focus:ring-brand-500"
                                 />
                               </div>
                             </div>
-                          </div>
-                        )}
+                          )}
 
-                        {metodoPago === 'transferencia' && (
-                          <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200 text-xs text-neutral-800 space-y-2.5">
-                            <div className="flex items-center justify-between">
+                          {/* Desglose de Pago Dinámico por Tramo y Descuentos ANT */}
+                          <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200 space-y-1.5 text-xs text-neutral-700">
+                            <div className="flex justify-between">
+                              <span>Tramo Seleccionado:</span>
                               <span className="font-bold text-neutral-900">
-                                Transferencia o Depósito Bancario
-                              </span>
-                              <span className="text-[10px] font-bold text-warning-800 bg-warning-50 px-2 py-0.5 rounded border border-warning-200">
-                                Validación en ventanilla
+                                {nombreOrigen} ➔ {nombreDestino}
                               </span>
                             </div>
+                            <div className="flex justify-between">
+                              <span>Tarifa Base Tramo ANT:</span>
+                              <span>${desgloseTarifa.precioBase.toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Asiento Seleccionado:</span>
+                              <span className="font-bold">
+                                {selectedSeat
+                                  ? `#${selectedSeat} ${isVipSeat ? '(VIP +25%)' : '(Normal)'}`
+                                  : 'No elegido'}
+                              </span>
+                            </div>
+                            {desgloseTarifa.recargoVip > 0 && (
+                              <div className="flex justify-between text-accent-700">
+                                <span>Recargo Servicio VIP (25%):</span>
+                                <span>+${desgloseTarifa.recargoVip.toFixed(2)}</span>
+                              </div>
+                            )}
+                            {desgloseTarifa.aplicaDescuento && (
+                              <div className="flex justify-between text-success-700 font-bold bg-success-50 px-2 py-1 rounded border border-success-200">
+                                <span>Descuento 50% ANT ({desgloseTarifa.tipoBeneficiario.replace('_', ' ').toUpperCase()}):</span>
+                                <span>-${desgloseTarifa.valorDescuento.toFixed(2)}</span>
+                              </div>
+                            )}
+                            <div className="flex justify-between text-sm font-black text-neutral-900 border-t border-neutral-200 pt-1.5 mt-1">
+                              <span>Total a Pagar:</span>
+                              <span className="text-brand-700 text-base">${desgloseTarifa.totalConVip.toFixed(2)}</span>
+                            </div>
+                            <div className="text-[10px] text-neutral-500 italic pt-1">
+                              {desgloseTarifa.justificacionLegal}
+                            </div>
+                          </div>
 
-                            <div className="bg-white p-2.5 rounded-lg border border-neutral-200 space-y-0.5 text-[11px] text-neutral-700">
-                              <p>
-                                <strong>Banco Pichincha</strong> · Cta. Corriente:{' '}
-                                <span className="font-mono font-bold">2100456789</span>
+                          {metodoPago === 'efectivo' && (
+                            <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold">Cobro en Efectivo en Ventanilla</span>
+                                <Badge variant="success">Emisión Inmediata</Badge>
+                              </div>
+                              <p className="text-[11px] text-emerald-800">
+                                El cobro se realiza directamente en taquilla. Al emitir, el boleto pasa automáticamente a estado <strong>COMPLETADO (Aprobado)</strong> con su código QR listo para imprimir.
                               </p>
-                              <p>
-                                <strong>Beneficiario:</strong>{' '}
-                                {getCoop(selectedFrecuencia.cooperativaId)?.nombre ||
-                                  'Cooperativa de Transportes'}{' '}
-                                (RUC: {getCoop(selectedFrecuencia.cooperativaId)?.ruc || '1890001234001'})
-                              </p>
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="comprobante-file-modal"
-                                className="block text-[11px] font-bold text-neutral-800 mb-1"
-                              >
-                                Subir Orden de Pago o Comprobante (PDF, PNG o JPG) *
-                              </label>
-                              <input
-                                id="comprobante-file-modal"
-                                type="file"
-                                accept=".pdf, .png, .jpg, .jpeg"
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0] || null;
-                                  setComprobanteFile(f);
-                                }}
-                                className="block w-full text-xs text-neutral-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brand-600 file:text-white hover:file:bg-brand-700 cursor-pointer bg-white border border-neutral-300 rounded-lg p-1"
-                              />
-                              {comprobanteFile && (
-                                <p className="text-[11px] text-success-700 font-semibold mt-1">
-                                  ✔ Archivo adjunto: {comprobanteFile.name} (
-                                  {(comprobanteFile.size / 1024).toFixed(1)} KB)
-                                </p>
-                              )}
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="comprobante-num-modal"
-                                className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
-                              >
-                                Número de comprobante / referencia (opcional si subes el archivo)
-                              </label>
-                              <input
-                                id="comprobante-num-modal"
-                                type="text"
-                                placeholder="Ej: Comprobante #00458912"
-                                value={comprobanteUrl}
-                                onChange={(e) => setComprobanteUrl(e.target.value)}
-                                className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-1.5 bg-white focus:ring-2 focus:ring-brand-500"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Desglose de Pago Dinámico por Tramo y Descuentos ANT */}
-                        <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200 space-y-1.5 text-xs text-neutral-700">
-                          <div className="flex justify-between">
-                            <span>Tramo Seleccionado:</span>
-                            <span className="font-bold text-neutral-900">
-                              {nombreOrigen} ➔ {nombreDestino}
-                            </span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>Tarifa Base Tramo ANT:</span>
-                            <span>${desgloseTarifa.precioBase.toFixed(2)}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>Asiento Seleccionado:</span>
-                            <span className="font-bold">
-                              {selectedSeat
-                                ? `#${selectedSeat} ${isVipSeat ? '(VIP +25%)' : '(Normal)'}`
-                                : 'No elegido'}
-                            </span>
-                          </div>
-                          {desgloseTarifa.recargoVip > 0 && (
-                            <div className="flex justify-between text-accent-700">
-                              <span>Recargo Servicio VIP (25%):</span>
-                              <span>+${desgloseTarifa.recargoVip.toFixed(2)}</span>
                             </div>
                           )}
-                          {desgloseTarifa.aplicaDescuento && (
-                            <div className="flex justify-between text-success-700 font-bold bg-success-50 px-2 py-1 rounded border border-success-200">
-                              <span>Descuento 50% ANT ({desgloseTarifa.tipoBeneficiario.replace('_', ' ').toUpperCase()}):</span>
-                              <span>-${desgloseTarifa.valorDescuento.toFixed(2)}</span>
-                            </div>
-                          )}
-                          <div className="flex justify-between text-sm font-black text-neutral-900 border-t border-neutral-200 pt-1.5 mt-1">
-                            <span>Total a Pagar:</span>
-                            <span className="text-brand-700 text-base">${desgloseTarifa.totalConVip.toFixed(2)}</span>
-                          </div>
-                          <div className="text-[10px] text-neutral-500 italic pt-1">
-                            {desgloseTarifa.justificacionLegal}
-                          </div>
-                        </div>
 
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          disabled={
-                            submitting ||
-                            !selectedSeat ||
-                            !!errorTramo ||
-                            loadingTramo ||
-                            (cedula.length === 10 && !cedulaInfo?.valida)
-                          }
-                          className="w-full py-3 text-base font-bold shadow-lg shadow-brand-700/20"
-                        >
-                          {submitting
-                            ? 'Emitiendo Boleto...'
-                            : `Confirmar y Emitir Boleto ($${desgloseTarifa.totalConVip.toFixed(2)})`}
-                        </Button>
-                      </form>
+                          <Button
+                            type="submit"
+                            variant="primary"
+                            disabled={
+                              submitting ||
+                              !selectedSeat ||
+                              !!errorTramo ||
+                              loadingTramo ||
+                              (cedula.length === 10 && !cedulaInfo?.valida)
+                            }
+                            className="w-full py-3 text-base font-bold shadow-lg shadow-brand-700/20"
+                          >
+                            {submitting
+                              ? 'Emitiendo Boleto...'
+                              : `Confirmar y Emitir Boleto ($${desgloseTarifa.totalConVip.toFixed(2)})`}
+                          </Button>
+                        </form>
                       )}
                     </div>
                   </div>

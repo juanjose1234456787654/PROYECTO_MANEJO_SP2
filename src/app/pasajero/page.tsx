@@ -15,6 +15,7 @@ import {
   IconArrowRight,
 } from '@/components/ui/Icons';
 import BoletoDigital from '@/components/boletos/BoletoDigital';
+import { puedeGenerarOMostrarQr } from '@/lib/services/reservaExpiracionService';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -105,7 +106,9 @@ export default function PasajeroPage() {
   });
 
   const handleDownloadPdf = async (boletoId: string) => {
-    if (!boletoRef.current) return;
+    if (!boletoRef.current || !selectedBoleto || !puedeGenerarOMostrarQr(selectedBoleto.estado)) {
+      return;
+    }
     try {
       setIsGeneratingPdf(true);
       const canvas = await html2canvas(boletoRef.current, { scale: 2, useCORS: true });
@@ -131,10 +134,10 @@ export default function PasajeroPage() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-neutral-200 pb-4">
         <div>
           <span className="text-xs font-bold uppercase tracking-widest text-brand-700">
-            Portal del Pasajero
+            Casillero de Boletos Digitales · Portal del Pasajero
           </span>
           <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-neutral-900 tracking-tight mt-0.5">
-            Historial de Boletos y Códigos QR
+            Mi Casillero de Boletos y Pases de Abordaje
           </h1>
           <p className="text-xs sm:text-sm text-neutral-600 mt-1">
             Consulta tus pasajes emitidos, presenta el código QR en el andén o exporta el comprobante en formato PDF.
@@ -218,11 +221,7 @@ export default function PasajeroPage() {
                     const hora = bol.Ruta?.Frecuencia?.hora || '--:--';
                     const fecha = bol.Ruta?.fecha || 'Fecha N/A';
                     const estadoUpper = bol.estado.toUpperCase();
-                    const esValidoParaQr =
-                      estadoUpper === 'COMPLETADO' ||
-                      estadoUpper === 'EMBARCADO' ||
-                      estadoUpper === 'CONFIRMADO' ||
-                      estadoUpper === 'PAGADO';
+                    const esValidoParaQr = puedeGenerarOMostrarQr(bol.estado);
 
                     return (
                       <tr
