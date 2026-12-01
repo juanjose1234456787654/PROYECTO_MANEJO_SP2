@@ -1,6 +1,7 @@
 import { NextResponse, NextRequest } from 'next/server';
 import crypto from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
+import { validarAccesoQrBoleto } from '@/lib/services/reservaExpiracionService';
 
 export async function GET(
   request: NextRequest,
@@ -31,11 +32,16 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Boleto no encontrado' }, { status: 404 });
     }
 
-    const estado = boleto.estado?.toUpperCase();
-    if (!['COMPLETADO', 'CONFIRMADO', 'PAGADO', 'EMBARCADO'].includes(estado || '')) {
+    const validacionQr = validarAccesoQrBoleto({ estado: boleto.estado });
+    if (!validacionQr.permitido) {
       return NextResponse.json(
-        { success: false, error: 'El QR se habilitará cuando se apruebe el pago del boleto.' },
-        { status: 409 }
+        {
+          success: false,
+          error:
+            validacionQr.motivo ||
+            'El QR se habilitará cuando se apruebe el pago del boleto.',
+        },
+        { status: 409, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 

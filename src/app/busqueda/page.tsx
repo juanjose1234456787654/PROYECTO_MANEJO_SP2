@@ -6,6 +6,12 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { createClient } from '@/lib/supabase/client';
 import { dataService, ordenarResultadosConDestacadas } from '@/lib/services/dataService';
+import {
+  puedeGenerarOMostrarQr,
+  TIEMPO_RESERVA_SEGUNDOS,
+  calcularSegundosRestantesReserva,
+  formatearTemporizadorMMSS,
+} from '@/lib/services/reservaExpiracionService';
 import { construirSecuenciaParadas } from '@/lib/services/tramosService';
 import {
   validarCedulaDetallada,
@@ -373,9 +379,12 @@ function BusquedaContent() {
   const [errorTramo, setErrorTramo] = useState<string | null>(null);
   const [loadingTramo, setLoadingTramo] = useState<boolean>(false);
 
-  // Selección de asiento
+  // Selección de asiento y temporizador de reserva temporal (RFC-009)
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [occupiedSeats, setOccupiedSeats] = useState<number[]>([]);
+  const [reservaInicioMs, setReservaInicioMs] = useState<number | null>(null);
+  const [segundosRestantes, setSegundosRestantes] = useState<number>(TIEMPO_RESERVA_SEGUNDOS);
+  const [avisoExpiracion, setAvisoExpiracion] = useState<string | null>(null);
 
   // Datos del pasajero y validación de cédula (Issue #15, ECU-6)
   const [authUserId, setAuthUserId] = useState<string | null>(null);
@@ -520,12 +529,13 @@ function BusquedaContent() {
     }
   };
 
-  // Sincronización en tiempo real de asientos ocupados cada 3 segundos mientras el modal está abierto
+  // Sincronización en tiempo real de asientos ocupados cada 3 segundos y liberación de expirados (RFC-009)
   useEffect(() => {
     if (!selectedFrecuencia || !selectedRuta || !selectedOrigenId || !selectedDestinoId) return;
 
     const timer = setInterval(async () => {
       try {
+        await dataService.liberarReservasExpiradas(selectedRuta.id);
         const ocupadosRes = await dataService.fetchAsientosOcupadosEnTramo(
           selectedRuta.id,
           selectedOrigenId,
@@ -542,6 +552,51 @@ function BusquedaContent() {
 
     return () => clearInterval(timer);
   }, [selectedFrecuencia, selectedRuta, selectedOrigenId, selectedDestinoId]);
+
+  // Temporizador de reserva temporal con liberación automática inmediata al expirar (RFC-009)
+  useEffect(() => {
+    if (selectedSeat === null || boletoGenerado) {
+      setReservaInicioMs(null);
+      setSegundosRestantes(TIEMPO_RESERVA_SEGUNDOS);
+      return;
+    }
+
+    const inicio = Date.now();
+    setReservaInicioMs(inicio);
+    setSegundosRestantes(TIEMPO_RESERVA_SEGUNDOS);
+    setAvisoExpiracion(null);
+
+    const interval = setInterval(() => {
+      const restantes = calcularSegundosRestantesReserva(inicio, Date.now(), TIEMPO_RESERVA_SEGUNDOS);
+      setSegundosRestantes(restantes);
+      if (restantes <= 0) {
+        clearInterval(interval);
+        const asientoLiberado = selectedSeat;
+        setSelectedSeat(null);
+        setReservaInicioMs(null);
+        setAvisoExpiracion(
+          `El tiempo de reserva expiró y el asiento #${asientoLiberado} fue liberado automáticamente. Selecciona un asiento disponible para continuar.`
+        );
+        if (selectedRuta && selectedOrigenId && selectedDestinoId) {
+          dataService
+            .liberarReservasExpiradas(selectedRuta.id)
+            .then(() =>
+              dataService.fetchAsientosOcupadosEnTramo(
+                selectedRuta.id,
+                selectedOrigenId,
+                selectedDestinoId
+              )
+            )
+            .then((res) => {
+              if (res.data) setOccupiedSeats(res.data);
+            })
+            .catch(() => {});
+        }
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [selectedSeat, boletoGenerado, selectedRuta, selectedOrigenId, selectedDestinoId]);
 
   const handleCambioOrigen = (nuevoOrigenId: string) => {
     setSelectedOrigenId(nuevoOrigenId);
@@ -1394,20 +1449,41 @@ function BusquedaContent() {
                           {getCoop(selectedFrecuencia.cooperativaId)?.nombre || 'Ambato Express'}
                         </h4>
                       </div>
-                      <Badge variant="success">Pase de Abordaje</Badge>
+                      <Badge
+                        variant={
+                          puedeGenerarOMostrarQr(boletoGenerado.estado) ? 'success' : 'warning'
+                        }
+                      >
+                        {puedeGenerarOMostrarQr(boletoGenerado.estado)
+                          ? 'Pase de Abordaje'
+                          : 'Pago en Validación'}
+                      </Badge>
                     </div>
 
-                    <div className="flex justify-center mb-3 p-3 bg-white rounded-xl shadow-inner border border-neutral-100">
-                      <QRCodeSVG
-                        value={boletoGenerado.codigoQr || boletoGenerado.id}
-                        size={190}
-                        level="H"
-                        includeMargin={true}
-                      />
-                    </div>
-                    <div className="font-mono text-xs font-bold text-brand-800 bg-brand-50 border border-brand-200 py-1 px-2 rounded mb-3">
-                      {boletoGenerado.codigoQr}
-                    </div>
+                    {puedeGenerarOMostrarQr(boletoGenerado.estado) ? (
+                      <>
+                        <div className="flex justify-center mb-3 p-3 bg-white rounded-xl shadow-inner border border-neutral-100">
+                          <QRCodeSVG
+                            value={boletoGenerado.codigoQr || boletoGenerado.id}
+                            size={190}
+                            level="H"
+                            includeMargin={true}
+                          />
+                        </div>
+                        <div className="font-mono text-xs font-bold text-brand-800 bg-brand-50 border border-brand-200 py-1 px-2 rounded mb-3">
+                          {boletoGenerado.codigoQr}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="mb-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-1">
+                        <p className="text-xs font-black text-amber-900">
+                          🔒 Código QR bloqueado hasta aprobación de pago
+                        </p>
+                        <p className="text-[11px] text-amber-800 leading-relaxed">
+                          Por seguridad (RFC-009), el código QR y la descarga del pase de abordaje solo se habilitan cuando oficina aprueba tu comprobante de transferencia.
+                        </p>
+                      </div>
+                    )}
                     <div className="text-left text-xs space-y-1.5 text-neutral-700">
                       <div className="flex justify-between">
                         <strong>Pasajero:</strong>
@@ -1446,17 +1522,19 @@ function BusquedaContent() {
                   </div>
 
                   <div className="flex flex-wrap justify-center gap-3 pt-4">
-                    {/* Botón de impresión directa */}
-                    <Button
-                      variant="primary"
-                      onClick={() => window.print()}
-                      className="bg-brand-600 hover:bg-brand-700 text-white font-bold flex items-center gap-2"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                      </svg>
-                      Imprimir Boleto con QR
-                    </Button>
+                    {/* Botón de impresión directa: solo habilitado si el pago está aprobado (RFC-009) */}
+                    {puedeGenerarOMostrarQr(boletoGenerado.estado) && (
+                      <Button
+                        variant="primary"
+                        onClick={() => window.print()}
+                        className="bg-brand-600 hover:bg-brand-700 text-white font-bold flex items-center gap-2"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                        </svg>
+                        Imprimir Boleto con QR
+                      </Button>
+                    )}
 
                     {esTaquilla ? (
                       <>
@@ -1587,6 +1665,21 @@ function BusquedaContent() {
                       <p className="text-xs text-neutral-500 mb-3">
                         Asientos disponibles calculados exclusivamente para el tramo {nombreOrigen} ➔ {nombreDestino}.
                       </p>
+                      {selectedSeat !== null && reservaInicioMs !== null && !boletoGenerado && (
+                        <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-900">
+                          <span className="font-semibold">
+                            ⏱ Reserva temporal de asiento #{selectedSeat}
+                          </span>
+                          <span className="font-mono font-black text-amber-950">
+                            {formatearTemporizadorMMSS(segundosRestantes)}
+                          </span>
+                        </div>
+                      )}
+                      {avisoExpiracion && (
+                        <div className="mb-3 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+                          {avisoExpiracion}
+                        </div>
+                      )}
                       <SeatSelector
                         capacidad={selectedBus?.capacidad || 40}
                         asientosVIP={selectedBus ? selectedBus.asientosVIP : 8}

@@ -4,6 +4,7 @@ import { ejecutarPruebasTramos } from './tramosService.test';
 import { ejecutarPruebasCedulaYTarifas } from './cedulaService.test';
 import { ejecutarPruebasHojasRuta } from './hojasRutaService.test';
 import { ejecutarPruebasPlanesDestacados } from './planesDestacadosService.test';
+import { ejecutarPruebasReservaYQr } from './reservaExpiracionService.test';
 import { ejecutarPruebasFiltrosBusqueda } from '@/modules/busqueda/__tests__/busquedaFiltros.test';
 import { ejecutarPruebasFlotaValidacion } from './flotaValidacionService.test';
 import { ejecutarPruebasChoferRFC006 } from './choferRFC006.test';
@@ -78,6 +79,14 @@ for (const d of resChofer.detalles) {
   console.log(d);
 }
 
+console.log('================================================================');
+console.log('SUITE 10: BLOQUEO DE QR Y LIBERACIÓN DE ASIENTOS EXPIRADOS (RFC-009 / #77)');
+console.log('================================================================');
+const resReservaQr = ejecutarPruebasReservaYQr();
+for (const d of resReservaQr.detalles) {
+  console.log(d);
+}
+
 const totalExitosas =
   resTramos.exitosas +
   resCedula.exitosas +
@@ -87,7 +96,8 @@ const totalExitosas =
   resAuth.exitosas +
   resRuc.exitosas +
   resPlanes.exitosas +
-  resChofer.pasadas;
+  resChofer.pasadas +
+  resReservaQr.exitosas;
 const totalFallidas =
   resTramos.fallidas +
   resCedula.fallidas +
@@ -97,7 +107,8 @@ const totalFallidas =
   resAuth.fallidas +
   resRuc.fallidas +
   resPlanes.fallidas +
-  resChofer.fallidas;
+  resChofer.fallidas +
+  resReservaQr.fallidas;
 
 console.log('================================================================');
 console.log(`TOTAL GENERAL: ${totalExitosas} EXITOSAS | ${totalFallidas} FALLIDAS`);

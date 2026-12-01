@@ -29,6 +29,11 @@ import {
   ordenarResultadosConDestacadas,
 } from '@/lib/services/planesDestacadosService';
 import {
+  puedeGenerarOMostrarQr,
+  esBoletoReservaExpirada,
+  TIEMPO_RESERVA_SEGUNDOS,
+} from '@/lib/services/reservaExpiracionService';
+import {
   mapearErrorPostgresBus,
   derivarAsientosVIPNumeros,
   validarNombrePlantilla,
@@ -1732,7 +1737,7 @@ export const dataService = {
   async insertBoleto(boletoData: Omit<BoletoRow, 'id' | 'codigoQr'>): Promise<Result<BoletoRow>> {
     const supabase = createClient();
     const id = `bol-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const codigoQr = boletoData.estado?.toUpperCase() === 'COMPLETADO'
+    const codigoQr = puedeGenerarOMostrarQr(boletoData.estado)
       ? `ECU-${id.toUpperCase()}-S${boletoData.asiento}`
       : null;
     const newBoleto: BoletoRow = {
@@ -1756,12 +1761,61 @@ export const dataService = {
     throw new Error(res.error ?? 'No se pudo emitir el boleto en Supabase');
   },
 
+  /**
+   * Libera automáticamente reservas temporales sin pago aprobado cuyo temporizador
+   * ya expiró, cambiando su estado a EXPIRADO para desbloquear el asiento (RFC-009).
+   */
+  async liberarReservasExpiradas(
+    rutaId?: string,
+    duracionSegundos: number = TIEMPO_RESERVA_SEGUNDOS
+  ): Promise<{ liberados: number; asientosLiberados: number[] }> {
+    try {
+      const supabase = createClient();
+      let query = supabase
+        .from('Boleto')
+        .select('id, asiento, estado')
+        .in('estado', ['RESERVADO', 'PENDIENTE_PAGO', 'PENDIENTE']);
+      if (rutaId) {
+        query = query.eq('rutaId', rutaId);
+      }
+
+      const { data, error } = await query;
+      if (error || !data || data.length === 0) {
+        return { liberados: 0, asientosLiberados: [] };
+      }
+
+      const ahoraMs = Date.now();
+      const expirados = data.filter((b) => esBoletoReservaExpirada(b, ahoraMs, duracionSegundos));
+
+      if (expirados.length === 0) {
+        return { liberados: 0, asientosLiberados: [] };
+      }
+
+      const ids = expirados.map((b) => b.id);
+      const { error: updateErr } = await supabase
+        .from('Boleto')
+        .update({ estado: 'EXPIRADO', codigoQr: null })
+        .in('id', ids);
+
+      if (updateErr) {
+        return { liberados: 0, asientosLiberados: [] };
+      }
+
+      return {
+        liberados: expirados.length,
+        asientosLiberados: expirados.map((b) => b.asiento),
+      };
+    } catch {
+      return { liberados: 0, asientosLiberados: [] };
+    }
+  },
+
   async createBoletos(boletoData: Array<Omit<BoletoRow, 'id' | 'codigoQr'>>): Promise<BoletoRow[]> {
     if (boletoData.length === 0) return [];
     const supabase = createClient();
     const boletos = boletoData.map((boleto) => {
       const id = `bol-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
-      const codigoQr = boleto.estado?.toUpperCase() === 'COMPLETADO'
+      const codigoQr = puedeGenerarOMostrarQr(boleto.estado)
         ? `ECU-${id.toUpperCase()}-S${boleto.asiento}`
         : null;
       return { ...boleto, id, codigoQr };

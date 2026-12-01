@@ -15,6 +15,7 @@ import {
   IconArrowRight,
 } from '@/components/ui/Icons';
 import BoletoDigital from '@/components/boletos/BoletoDigital';
+import { puedeGenerarOMostrarQr } from '@/lib/services/reservaExpiracionService';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -105,7 +106,9 @@ export default function PasajeroPage() {
   });
 
   const handleDownloadPdf = async (boletoId: string) => {
-    if (!boletoRef.current) return;
+    if (!boletoRef.current || !selectedBoleto || !puedeGenerarOMostrarQr(selectedBoleto.estado)) {
+      return;
+    }
     try {
       setIsGeneratingPdf(true);
       const canvas = await html2canvas(boletoRef.current, { scale: 2, useCORS: true });
@@ -218,11 +221,7 @@ export default function PasajeroPage() {
                     const hora = bol.Ruta?.Frecuencia?.hora || '--:--';
                     const fecha = bol.Ruta?.fecha || 'Fecha N/A';
                     const estadoUpper = bol.estado.toUpperCase();
-                    const esValidoParaQr =
-                      estadoUpper === 'COMPLETADO' ||
-                      estadoUpper === 'EMBARCADO' ||
-                      estadoUpper === 'CONFIRMADO' ||
-                      estadoUpper === 'PAGADO';
+                    const esValidoParaQr = puedeGenerarOMostrarQr(bol.estado);
 
                     return (
                       <tr
