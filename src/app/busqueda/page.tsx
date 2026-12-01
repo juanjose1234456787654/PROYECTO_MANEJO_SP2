@@ -2194,13 +2194,13 @@ function BusquedaContent() {
                             </div>
                           )}
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                            <div className="min-w-0">
                               <label
                                 htmlFor="pasajero-nombre"
-                                className="block text-xs font-medium text-neutral-600 mb-1"
+                                className="block truncate text-xs font-medium text-neutral-600 mb-1"
                               >
-                                Nombres y apellidos {pasajerosFiltro > 1 ? `(Pasajero ${pasajeroActivoIdx + 1})` : ''} *
+                                Nombres y apellidos
                               </label>
                               <input
                                 type="text"
@@ -2209,16 +2209,16 @@ function BusquedaContent() {
                                 value={pasajeroActual.nombre}
                                 onChange={(e) => actualizarPasajeroActivo({ nombre: e.target.value })}
                                 placeholder="Ej: Andrés Toasa"
-                                className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                                className="h-10 w-full text-sm border border-neutral-200 rounded-xl px-3 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                               />
                             </div>
 
-                            <div>
+                            <div className="min-w-0">
                               <label
                                 htmlFor="pasajero-cedula"
-                                className="block text-xs font-medium text-neutral-600 mb-1"
+                                className="block truncate text-xs font-medium text-neutral-600 mb-1"
                               >
-                                Cédula ecuatoriana {pasajerosFiltro > 1 ? `(Pasajero ${pasajeroActivoIdx + 1})` : ''} *
+                                Cédula ecuatoriana
                               </label>
                               <input
                                 type="text"
@@ -2228,7 +2228,7 @@ function BusquedaContent() {
                                 value={pasajeroActual.cedula}
                                 onChange={(e) => handleCedulaChange(e.target.value)}
                                 placeholder="Ej: 1804567897"
-                                className={`w-full text-sm border rounded-xl px-3 py-2 font-mono tracking-wider focus:ring-2 ${
+                                className={`h-10 w-full text-sm border rounded-xl px-3 font-mono tracking-wider focus:ring-2 ${
                                   cedulaInfoActual?.valida
                                     ? 'border-success-500 bg-success-50/30 focus:ring-success-100'
                                     : cedulaInfoActual && !cedulaInfoActual.valida
@@ -2320,11 +2320,11 @@ function BusquedaContent() {
                                   </label>
 
                                   {pasajeroActual.esDiscapacitado && (
-                                    <div className="grid grid-cols-2 gap-2 pt-1">
-                                      <div>
+                                    <div className="grid grid-cols-2 gap-2 pt-1 items-end">
+                                      <div className="min-w-0">
                                         <label
                                           htmlFor="pasajero-discapacidad-pct"
-                                          className="block text-[11px] font-medium text-neutral-600 mb-0.5"
+                                          className="block truncate text-[11px] font-medium text-neutral-600 mb-1"
                                         >
                                           % Discapacidad
                                         </label>
@@ -2339,13 +2339,13 @@ function BusquedaContent() {
                                               porcentajeDiscapacidad: Number(e.target.value),
                                             })
                                           }
-                                          className="w-full text-xs border border-neutral-200 rounded-lg px-2.5 py-1.5 bg-white"
+                                          className="h-9 w-full text-xs border border-neutral-200 rounded-lg px-2.5 bg-white"
                                         />
                                       </div>
-                                      <div>
+                                      <div className="min-w-0">
                                         <label
                                           htmlFor="pasajero-conadis"
-                                          className="block text-[11px] font-medium text-neutral-600 mb-0.5"
+                                          className="block truncate text-[11px] font-medium text-neutral-600 mb-1"
                                         >
                                           N° Carnet CONADIS
                                         </label>
@@ -2357,7 +2357,7 @@ function BusquedaContent() {
                                           onChange={(e) =>
                                             actualizarPasajeroActivo({ carnetConadis: e.target.value })
                                           }
-                                          className="w-full text-xs border border-neutral-200 rounded-lg px-2.5 py-1.5 bg-white"
+                                          className="h-9 w-full text-xs border border-neutral-200 rounded-lg px-2.5 bg-white"
                                         />
                                       </div>
                                     </div>
@@ -2422,9 +2422,9 @@ function BusquedaContent() {
                               <div>
                                 <label
                                   htmlFor="card-number"
-                                  className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                  className="block text-[11px] font-semibold text-neutral-600 mb-1"
                                 >
-                                  Número de Tarjeta *
+                                  Número de tarjeta
                                 </label>
                                 <input
                                   id="card-number"
@@ -2438,17 +2438,17 @@ function BusquedaContent() {
                                     const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
                                     setCardNumber(formatted);
                                   }}
-                                  className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono tracking-wider focus:ring-2 focus:ring-brand-500"
+                                  className="h-9 w-full text-xs border border-neutral-300 rounded-lg px-2.5 bg-white font-mono tracking-wider focus:ring-2 focus:ring-brand-500"
                                 />
                               </div>
 
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <div className="sm:col-span-1">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                                <div className="min-w-0 sm:col-span-1">
                                   <label
                                     htmlFor="card-holder"
-                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                    className="block truncate text-[11px] font-semibold text-neutral-600 mb-1"
                                   >
-                                    Titular *
+                                    Titular
                                   </label>
                                   <input
                                     id="card-holder"
@@ -2456,16 +2456,16 @@ function BusquedaContent() {
                                     placeholder="Nombre en tarjeta"
                                     value={cardHolder}
                                     onChange={(e) => setCardHolder(e.target.value)}
-                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-brand-500"
+                                    className="h-9 w-full text-xs border border-neutral-300 rounded-lg px-2.5 bg-white focus:ring-2 focus:ring-brand-500"
                                   />
                                 </div>
 
-                                <div>
+                                <div className="min-w-0">
                                   <label
                                     htmlFor="card-expiry"
-                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                    className="block truncate text-[11px] font-semibold text-neutral-600 mb-1"
                                   >
-                                    Vencimiento (MM/AA) *
+                                    Vencimiento (MM/AA)
                                   </label>
                                   <input
                                     id="card-expiry"
@@ -2482,16 +2482,16 @@ function BusquedaContent() {
                                           : digits;
                                       setCardExpiry(formatted);
                                     }}
-                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono focus:ring-2 focus:ring-brand-500"
+                                    className="h-9 w-full text-xs border border-neutral-300 rounded-lg px-2.5 bg-white font-mono focus:ring-2 focus:ring-brand-500"
                                   />
                                 </div>
 
-                                <div>
+                                <div className="min-w-0">
                                   <label
                                     htmlFor="card-cvv"
-                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                    className="block truncate text-[11px] font-semibold text-neutral-600 mb-1"
                                   >
-                                    CVV *
+                                    CVV
                                   </label>
                                   <input
                                     id="card-cvv"
@@ -2503,7 +2503,7 @@ function BusquedaContent() {
                                     onChange={(e) =>
                                       setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))
                                     }
-                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono focus:ring-2 focus:ring-brand-500"
+                                    className="h-9 w-full text-xs border border-neutral-300 rounded-lg px-2.5 bg-white font-mono focus:ring-2 focus:ring-brand-500"
                                   />
                                 </div>
                               </div>
@@ -2550,7 +2550,7 @@ function BusquedaContent() {
                                     htmlFor="comprobante-file-modal"
                                     className="block text-[11px] font-bold text-neutral-800 mb-1"
                                   >
-                                    Subir comprobante de {metodoPago === 'deposito' ? 'depósito' : 'transferencia'} (PDF, PNG o JPG) *
+                                    Subir comprobante de {metodoPago === 'deposito' ? 'depósito' : 'transferencia'} (PDF, PNG o JPG)
                                   </label>
                                   <input
                                     id="comprobante-file-modal"
