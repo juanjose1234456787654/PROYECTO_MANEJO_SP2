@@ -598,6 +598,148 @@ export function reemplazarBusEnHojaRuta(
   };
 }
 
+export interface ColumnaDiaMatriz {
+  diaNumero: number;
+  fecha: string;
+  fechaFormateada: string;
+  diaSemana: string;
+}
+
+export type CeldaMatrizHojaRuta =
+  | {
+      tipo: 'TURNO';
+      asignacion: AsignacionGrupoDia;
+      resolucionANT: string | null;
+    }
+  | {
+      tipo: 'PARADA';
+    };
+
+export interface FilaBusMatriz {
+  busId: string;
+  busNumero: number;
+  placa: string;
+  celdas: CeldaMatrizHojaRuta[];
+}
+
+export interface MatrizHojaRuta {
+  columnasDias: ColumnaDiaMatriz[];
+  filasBuses: FilaBusMatriz[];
+}
+
+const DIAS_SEMANA_ES = [
+  'Domingo',
+  'Lunes',
+  'Martes',
+  'Miércoles',
+  'Jueves',
+  'Viernes',
+  'Sábado',
+];
+
+function formatearFechaColumnaMatriz(fechaIso: string): {
+  fechaFormateada: string;
+  diaSemana: string;
+} {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fechaIso.trim());
+  if (!match) {
+    return { fechaFormateada: fechaIso, diaSemana: '' };
+  }
+  const [, anio, mes, dia] = match;
+  const dateUtc = new Date(`${fechaIso}T00:00:00Z`);
+  const diaSemana = Number.isNaN(dateUtc.getTime())
+    ? ''
+    : DIAS_SEMANA_ES[dateUtc.getUTCDay()] ?? '';
+  return {
+    fechaFormateada: `${dia}/${mes}/${anio}`,
+    diaSemana,
+  };
+}
+
+/**
+ * Pivota una HojaRutaGrupo en una matriz Buses × Días que refleja la rotación
+ * diagonal cíclica (escalera con retorno superior mediante módulo totalBuses)
+ * y marca explícitamente cada celda sin salida como PARADA / DESCANSO ANT.
+ */
+export function construirMatrizHojaRuta(
+  hoja: HojaRutaGrupo,
+  busesGrupo: BusRow[],
+  frecuenciasGrupo: FrecuenciaRow[]
+): MatrizHojaRuta {
+  const resolucionPorFrecuencia = new Map<string, string | null>(
+    frecuenciasGrupo.map((f) => [f.id, f.resolucionANT ?? null])
+  );
+
+  const mapaBuses = new Map<string, { busId: string; busNumero: number; placa: string }>();
+
+  for (const b of busesGrupo) {
+    if (b.activo) {
+      mapaBuses.set(b.id, { busId: b.id, busNumero: b.numero, placa: b.placa });
+    }
+  }
+
+  for (const dia of hoja.dias) {
+    for (const asig of dia.asignaciones) {
+      if (!mapaBuses.has(asig.busId)) {
+        mapaBuses.set(asig.busId, {
+          busId: asig.busId,
+          busNumero: asig.numeroBus,
+          placa: asig.placa,
+        });
+      }
+    }
+    for (const parada of dia.busesEnParada) {
+      if (!mapaBuses.has(parada.busId)) {
+        mapaBuses.set(parada.busId, {
+          busId: parada.busId,
+          busNumero: parada.numeroBus,
+          placa: parada.placa,
+        });
+      }
+    }
+  }
+
+  const busesOrdenados = Array.from(mapaBuses.values()).sort(
+    (a, b) => a.busNumero - b.busNumero
+  );
+
+  const columnasDias: ColumnaDiaMatriz[] = hoja.dias.map((dia) => {
+    const { fechaFormateada, diaSemana } = formatearFechaColumnaMatriz(dia.fecha);
+    return {
+      diaNumero: dia.diaNumero,
+      fecha: dia.fecha,
+      fechaFormateada,
+      diaSemana,
+    };
+  });
+
+  const filasBuses: FilaBusMatriz[] = busesOrdenados.map((bus) => {
+    const celdas: CeldaMatrizHojaRuta[] = hoja.dias.map((dia) => {
+      const asignacion = dia.asignaciones.find((a) => a.busId === bus.busId);
+      if (asignacion) {
+        return {
+          tipo: 'TURNO',
+          asignacion,
+          resolucionANT: resolucionPorFrecuencia.get(asignacion.frecuenciaId) ?? null,
+        };
+      }
+      return { tipo: 'PARADA' };
+    });
+
+    return {
+      busId: bus.busId,
+      busNumero: bus.busNumero,
+      placa: bus.placa,
+      celdas,
+    };
+  });
+
+  return {
+    columnasDias,
+    filasBuses,
+  };
+}
+
 /**
  * Permite modificar manualmente origen, destino, hora y fecha de una asignación
  * en estado BORRADOR antes de aprobar la hoja de ruta.

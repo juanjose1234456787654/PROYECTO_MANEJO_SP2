@@ -10,6 +10,7 @@ import {
   reemplazarBusEnHojaRuta,
   editarDetallesAsignacionHojaRuta,
   validarDeficitGrupo,
+  construirMatrizHojaRuta,
 } from '@/lib/services/hojasRutaService';
 import type {
   CooperativaRow,
@@ -55,7 +56,7 @@ export default function CooperativaPage() {
 
   const [fechaInicioGrupo, setFechaInicioGrupo] = useState<string>(new Date().toISOString().split('T')[0]);
   const [diasCicloGrupo, setDiasCicloGrupo] = useState<number>(5);
-  const [vistaHoja, setVistaHoja] = useState<'tablero' | 'tabla'>('tablero');
+  const [vistaHoja, setVistaHoja] = useState<'matriz' | 'tablero' | 'tabla'>('matriz');
   const [hojaGrupo, setHojaGrupo] = useState<HojaRutaGrupo | null>(null);
   const [validacionGrupo, setValidacionGrupo] = useState<ValidacionDeficitGrupo | null>(null);
   const [aprobandoHoja, setAprobandoHoja] = useState(false);
@@ -1345,22 +1346,36 @@ export default function CooperativaPage() {
             </div>
           )}
 
-          {hojaGrupo && (
+          {hojaGrupo && (() => {
+            const matrizHoja = construirMatrizHojaRuta(
+              hojaGrupo,
+              busesDelGrupo,
+              frecuenciasDelGrupo
+            );
+            return (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-neutral-200">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-neutral-200 print:hidden">
                 <div className="text-xs font-bold text-neutral-600">
                   {hojaGrupo.estado === 'BORRADOR'
-                    ? 'Modo Borrador: puedes modificar origen, destino, hora, fecha y bus antes de aprobar.'
+                    ? 'Modo Borrador: puedes revisar la rotación diagonal o editar turnos en Tablero/Tabla antes de aprobar.'
                     : 'Hoja de Ruta APROBADA y publicada para la venta.'}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={vistaHoja === 'matriz' ? 'primary' : 'outline'}
+                    onClick={() => setVistaHoja('matriz')}
+                  >
+                    Matriz Buses × Días
+                  </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant={vistaHoja === 'tablero' ? 'primary' : 'outline'}
                     onClick={() => setVistaHoja('tablero')}
                   >
-                    Vista Tablero de Buses
+                    Vista Tablero
                   </Button>
                   <Button
                     type="button"
@@ -1373,7 +1388,105 @@ export default function CooperativaPage() {
                 </div>
               </div>
 
-              {vistaHoja === 'tablero' ? (
+              {vistaHoja === 'matriz' ? (
+                <div className="bg-white rounded-2xl shadow-sm border border-neutral-200 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-black text-neutral-900">
+                        Matriz de Rotación Diagonal — {hojaGrupo.grupoNombre}
+                      </div>
+                      <p className="text-[11px] text-neutral-500">
+                        Rotación cíclica en escalera ({matrizHoja.filasBuses.length} buses × {matrizHoja.columnasDias.length} días) · Regla ANT: mínimo {hojaGrupo.validacion.diasParadaPorCiclo} día(s) de parada por ciclo.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-200 px-2.5 py-0.5 text-brand-900">
+                        <span className="h-2 w-2 rounded-full bg-brand-600" />
+                        Turno asignado
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-amber-900">
+                        <span className="h-2 w-2 rounded-full bg-amber-500" />
+                        PARADA / DESCANSO
+                      </span>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-neutral-100 text-neutral-700 border-b border-neutral-200">
+                          <th className="sticky left-0 z-10 bg-neutral-100 py-3 px-3 font-black uppercase tracking-wide border-r border-neutral-200 min-w-[140px]">
+                            Bus / Unidad
+                          </th>
+                          {matrizHoja.columnasDias.map((col) => (
+                            <th
+                              key={col.fecha}
+                              className="py-2.5 px-3 font-black border-r border-neutral-200 last:border-r-0 min-w-[155px] text-center"
+                            >
+                              <div className="text-neutral-900">Día {col.diaNumero}</div>
+                              <div className="text-[11px] font-semibold text-neutral-600">
+                                {col.diaSemana} · {col.fechaFormateada}
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-200">
+                        {matrizHoja.filasBuses.map((fila) => (
+                          <tr key={fila.busId} className="hover:bg-neutral-50/60">
+                            <td className="sticky left-0 z-10 bg-white py-3 px-3 border-r border-neutral-200 align-middle">
+                              <div className="font-black text-neutral-900">Disco #{fila.busNumero}</div>
+                              <div className="font-mono text-[11px] text-neutral-500">{fila.placa}</div>
+                            </td>
+                            {fila.celdas.map((celda, idxDia) => {
+                              const col = matrizHoja.columnasDias[idxDia];
+                              if (celda.tipo === 'PARADA') {
+                                return (
+                                  <td
+                                    key={`${fila.busId}-${col.fecha}`}
+                                    className="p-2 border-r border-neutral-200 last:border-r-0 align-middle text-center bg-amber-50/40"
+                                  >
+                                    <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 px-2 py-2.5">
+                                      <div className="text-[10px] font-black uppercase tracking-wider text-amber-800">
+                                        PARADA / DESCANSO
+                                      </div>
+                                      <div className="text-[10px] text-amber-700/80 mt-0.5">
+                                        Descanso ANT
+                                      </div>
+                                    </div>
+                                  </td>
+                                );
+                              }
+
+                              return (
+                                <td
+                                  key={`${fila.busId}-${col.fecha}`}
+                                  className="p-2 border-r border-neutral-200 last:border-r-0 align-top bg-brand-50/30"
+                                >
+                                  <div className="rounded-xl border border-brand-200 bg-white p-2 shadow-xs space-y-1">
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="inline-flex items-center rounded-md bg-brand-700 px-1.5 py-0.5 text-[10px] font-black text-white">
+                                        {celda.asignacion.hora}
+                                      </span>
+                                      {celda.resolucionANT && (
+                                        <span className="font-mono text-[9px] text-neutral-500 truncate max-w-[95px]" title={celda.resolucionANT}>
+                                          {celda.resolucionANT}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="font-bold text-neutral-900 leading-tight text-[11px]">
+                                      {celda.asignacion.origen} → {celda.asignacion.destino}
+                                    </div>
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : vistaHoja === 'tablero' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {hojaGrupo.dias.map((dia) => (
                     <div
@@ -1602,7 +1715,8 @@ export default function CooperativaPage() {
                 ))
               )}
             </div>
-          )}
+            );
+          })()}
         </div>
       )}
 
