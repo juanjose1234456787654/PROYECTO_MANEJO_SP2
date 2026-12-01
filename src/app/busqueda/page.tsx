@@ -492,8 +492,8 @@ function BusquedaContent() {
   const [errorTramo, setErrorTramo] = useState<string | null>(null);
   const [loadingTramo, setLoadingTramo] = useState<boolean>(false);
 
-  // Selección de asiento y temporizador de reserva temporal (RFC-009)
-  const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
+  // Selección múltiple de asientos y temporizador de reserva temporal (ECU-4 + RFC-009)
+  const [selectedSeats, setSelectedSeats] = useState<number[]>([]);
   const [occupiedSeats, setOccupiedSeats] = useState<number[]>([]);
   const [reservaInicioMs, setReservaInicioMs] = useState<number | null>(null);
   const [segundosRestantes, setSegundosRestantes] = useState<number>(TIEMPO_RESERVA_SEGUNDOS);
@@ -527,7 +527,7 @@ function BusquedaContent() {
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [boletoGenerado, setBoletoGenerado] = useState<BoletoRow | null>(null);
+  const [boletosGenerados, setBoletosGenerados] = useState<BoletoRow[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const actualizarTramoYAsientos = useCallback(
@@ -561,8 +561,8 @@ function BusquedaContent() {
       const nuevosOcupados = ocupadosRes.data ?? [];
       setOccupiedSeats(nuevosOcupados);
 
-      setSelectedSeat((currentSeat) =>
-        currentSeat && nuevosOcupados.includes(currentSeat) ? null : currentSeat
+      setSelectedSeats((currentSeats) =>
+        currentSeats.filter((seat) => !nuevosOcupados.includes(seat))
       );
 
       setLoadingTramo(false);
@@ -572,8 +572,8 @@ function BusquedaContent() {
 
   const handleOpenBooking = async (frec: FrecuenciaRow) => {
     setSelectedFrecuencia(frec);
-    setSelectedSeat(null);
-    setBoletoGenerado(null);
+    setSelectedSeats([]);
+    setBoletosGenerados([]);
     setErrorMsg(null);
     setErrorTramo(null);
 
@@ -656,7 +656,7 @@ function BusquedaContent() {
         );
         if (ocupadosRes.data) {
           setOccupiedSeats(ocupadosRes.data);
-          setSelectedSeat((curr) => (curr && ocupadosRes.data?.includes(curr) ? null : curr));
+          setSelectedSeats((curr) => curr.filter((seat) => !ocupadosRes.data?.includes(seat)));
         }
       } catch {
         // Ignorar fallos de red silenciosos en polling
@@ -666,9 +666,11 @@ function BusquedaContent() {
     return () => clearInterval(timer);
   }, [selectedFrecuencia, selectedRuta, selectedOrigenId, selectedDestinoId]);
 
-  // Temporizador de reserva temporal con liberación automática inmediata al expirar (RFC-009)
+  const cantidadAsientosSeleccionados = selectedSeats.length;
+
+  // Temporizador de reserva temporal con liberación automática inmediata al expirar (RFC-009 + ECU-4)
   useEffect(() => {
-    if (selectedSeat === null || boletoGenerado) {
+    if (cantidadAsientosSeleccionados === 0 || boletosGenerados.length > 0) {
       setReservaInicioMs(null);
       setSegundosRestantes(TIEMPO_RESERVA_SEGUNDOS);
       return;
@@ -684,12 +686,14 @@ function BusquedaContent() {
       setSegundosRestantes(restantes);
       if (restantes <= 0) {
         clearInterval(interval);
-        const asientoLiberado = selectedSeat;
-        setSelectedSeat(null);
+        setSelectedSeats((prev) => {
+          const lista = prev.map((n) => `#${n}`).join(', ');
+          setAvisoExpiracion(
+            `El tiempo de reserva expiró y ${prev.length > 1 ? `los asientos ${lista} fueron liberados` : `el asiento ${lista} fue liberado`} automáticamente. Selecciona asientos disponibles para continuar.`
+          );
+          return [];
+        });
         setReservaInicioMs(null);
-        setAvisoExpiracion(
-          `El tiempo de reserva expiró y el asiento #${asientoLiberado} fue liberado automáticamente. Selecciona un asiento disponible para continuar.`
-        );
         if (selectedRuta && selectedOrigenId && selectedDestinoId) {
           dataService
             .liberarReservasExpiradas(selectedRuta.id)
@@ -709,7 +713,7 @@ function BusquedaContent() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [selectedSeat, boletoGenerado, selectedRuta, selectedOrigenId, selectedDestinoId]);
+  }, [cantidadAsientosSeleccionados, boletosGenerados.length, selectedRuta, selectedOrigenId, selectedDestinoId]);
 
   const handleCambioOrigen = (nuevoOrigenId: string) => {
     setSelectedOrigenId(nuevoOrigenId);
@@ -755,8 +759,8 @@ function BusquedaContent() {
   const handleCloseBooking = () => {
     setSelectedFrecuencia(null);
     setSelectedRuta(null);
-    setSelectedSeat(null);
-    setBoletoGenerado(null);
+    setSelectedSeats([]);
+    setBoletosGenerados([]);
     setCalculoTramo(null);
     setErrorTramo(null);
     setCedulaInfo(null);
@@ -770,7 +774,7 @@ function BusquedaContent() {
   const nombreDestino = paradaDestinoObj?.ciudad || selectedFrecuencia?.destino || 'Destino';
 
   const precioBaseTramo = calculoTramo?.precioCalculadoTramo ?? selectedFrecuencia?.precioBase ?? 0;
-  const isVipSeat = selectedBus?.asientosVIPNumeros?.includes(selectedSeat || -1);
+  const isVipSeat = selectedBus?.asientosVIPNumeros?.includes(selectedSeats[0] ?? -1) ?? false;
 
   const desgloseTarifa = useMemo(() => {
     return calcularTarifaFinal(
@@ -782,6 +786,25 @@ function BusquedaContent() {
     );
   }, [precioBaseTramo, fechaNacimiento, esDiscapacitado, porcentajeDiscapacidad, isVipSeat]);
 
+  const tarifasSeleccionadas = useMemo(
+    () =>
+      selectedSeats.map((asiento) => {
+        const vip = selectedBus?.asientosVIPNumeros?.includes(asiento) ?? false;
+        return calcularTarifaFinal(
+          precioBaseTramo,
+          fechaNacimiento || null,
+          esDiscapacitado,
+          esDiscapacitado ? porcentajeDiscapacidad : undefined,
+          vip
+        );
+      }),
+    [selectedSeats, selectedBus, precioBaseTramo, fechaNacimiento, esDiscapacitado, porcentajeDiscapacidad]
+  );
+
+  const totalCompra = tarifasSeleccionadas.reduce((total, tarifa) => total + tarifa.totalConVip, 0);
+  const totalRecargoVip = tarifasSeleccionadas.reduce((total, tarifa) => total + tarifa.recargoVip, 0);
+  const totalDescuento = tarifasSeleccionadas.reduce((total, tarifa) => total + tarifa.valorDescuento, 0);
+
   const edadCalculada = useMemo(() => {
     return fechaNacimiento ? calcularEdad(fechaNacimiento) : null;
   }, [fechaNacimiento]);
@@ -792,8 +815,10 @@ function BusquedaContent() {
       setErrorMsg('Corrige el tramo de paradas antes de continuar con la compra.');
       return;
     }
-    if (!selectedSeat) {
-      setErrorMsg('Debes seleccionar un asiento disponible en el mapa del bus.');
+    if (selectedSeats.length !== pasajerosFiltro) {
+      setErrorMsg(
+        `Selecciona exactamente ${pasajerosFiltro} asiento${pasajerosFiltro === 1 ? '' : 's'} disponible${pasajerosFiltro === 1 ? '' : 's'} en el mapa del bus.`
+      );
       return;
     }
     if (!nombre.trim()) {
@@ -892,27 +917,39 @@ function BusquedaContent() {
           ? 'COMPLETADO'
           : 'PENDIENTE_APROBACION';
 
-      const nuevoBoleto = await dataService.createBoleto({
-        rutaId: selectedRuta!.id,
-        pasajeroId: authUserId,
-        asiento: selectedSeat,
-        precio: desgloseTarifa.totalConVip,
-        descuento: desgloseTarifa.valorDescuento,
-        tipoPasajero: desgloseTarifa.tipoBeneficiario,
-        metodoPago,
-        comprobanteUrl: finalComprobanteUrl,
-        estado: estadoInicial,
-        vendidoPor: esTaquilla ? 'taquilla_oficinista' : 'online_publico',
-        vendidoPorChoferId: null,
-        paradaOrigenId: selectedOrigenId || null,
-        paradaDestinoId: selectedDestinoId || null,
-        pasajeroNombre: nombre.trim(),
-        pasajeroCedula: cedula.trim().replace(/-/g, ''),
-        abordadoAt: null,
+      const payloadBoletos = selectedSeats.map((asiento) => {
+        const vip = selectedBus?.asientosVIPNumeros?.includes(asiento) ?? false;
+        const tarifa = calcularTarifaFinal(
+          precioBaseTramo,
+          fechaNacimiento || null,
+          esDiscapacitado,
+          esDiscapacitado ? porcentajeDiscapacidad : undefined,
+          vip
+        );
+        return {
+          rutaId: selectedRuta!.id,
+          pasajeroId: authUserId,
+          asiento,
+          precio: tarifa.totalConVip,
+          descuento: tarifa.valorDescuento,
+          tipoPasajero: tarifa.tipoBeneficiario,
+          metodoPago,
+          comprobanteUrl: finalComprobanteUrl,
+          estado: estadoInicial,
+          vendidoPor: esTaquilla ? 'taquilla_oficinista' : 'online_publico',
+          vendidoPorChoferId: null,
+          paradaOrigenId: selectedOrigenId || null,
+          paradaDestinoId: selectedDestinoId || null,
+          pasajeroNombre: nombre.trim(),
+          pasajeroCedula: cedula.trim().replace(/-/g, ''),
+          abordadoAt: null,
+        };
       });
 
-      setBoletoGenerado(nuevoBoleto);
-      setOccupiedSeats((prev) => [...prev, selectedSeat]);
+      const nuevosBoletos = await dataService.createBoletos(payloadBoletos);
+
+      setBoletosGenerados(nuevosBoletos);
+      setOccupiedSeats((prev) => Array.from(new Set([...prev, ...selectedSeats])));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setErrorMsg(`Error al procesar la compra: ${message}`);
@@ -1680,20 +1717,22 @@ function BusquedaContent() {
 
             {/* Modal Content */}
             <div className="p-6 space-y-6">
-              {boletoGenerado ? (
-                /* Pantalla de Éxito con Boleto y Código QR */
+              {boletosGenerados.length > 0 ? (
+                /* Pantalla de Éxito con Boleto(s) y Código QR (ECU-4 + RFC-009 + Issue #70) */
                 <div className="text-center py-6 space-y-6">
                   <div className="w-16 h-16 bg-success-100 text-success-600 rounded-full flex items-center justify-center mx-auto text-3xl font-bold">
                     ✓
                   </div>
                   <div>
                     <h3 className="text-2xl font-black text-neutral-900">
-                      {boletoGenerado.estado === 'PENDIENTE_APROBACION'
+                      {boletosGenerados[0].estado === 'PENDIENTE_APROBACION'
                         ? '¡Reserva y Comprobante Registrados!'
-                        : '¡Boleto Emitido Exitosamente!'}
+                        : boletosGenerados.length > 1
+                          ? `¡${boletosGenerados.length} Boletos Emitidos Exitosamente!`
+                          : '¡Boleto Emitido Exitosamente!'}
                     </h3>
                     <p className="text-sm text-neutral-600">
-                      {boletoGenerado.estado === 'PENDIENTE_APROBACION'
+                      {boletosGenerados[0].estado === 'PENDIENTE_APROBACION'
                         ? 'Tu comprobante fue enviado a ventanilla para validación. Una vez aprobado por el personal de oficina podrás descargar el pase de abordar en tu Casillero de Boletos.'
                         : 'Presenta este código QR y tu cédula de identidad original al abordar la unidad.'}
                     </p>
@@ -1701,92 +1740,108 @@ function BusquedaContent() {
 
                   <div
                     id="boleto-impresion-taquilla"
-                    className="bg-white border-2 border-dashed border-neutral-300 p-6 rounded-2xl max-w-sm mx-auto shadow-sm text-neutral-800"
+                    className={`grid gap-4 mx-auto ${
+                      boletosGenerados.length === 1 ? 'max-w-sm grid-cols-1' : 'sm:grid-cols-2'
+                    }`}
                   >
-                    <div className="flex justify-between items-center border-b border-neutral-200 pb-2 mb-3">
-                      <div className="text-left">
-                        <span className="text-[10px] uppercase font-bold text-brand-600 block">
-                          Cooperativa de Transportes
-                        </span>
-                        <h4 className="text-sm font-black text-neutral-900">
-                          {getCoop(selectedFrecuencia.cooperativaId)?.nombre || 'Ambato Express'}
-                        </h4>
-                      </div>
-                      <Badge
-                        variant={
-                          puedeGenerarOMostrarQr(boletoGenerado.estado) ? 'success' : 'warning'
-                        }
+                    {boletosGenerados.map((boleto) => (
+                      <div
+                        key={boleto.id}
+                        className="bg-white border-2 border-dashed border-neutral-300 p-5 rounded-2xl shadow-sm text-neutral-800"
                       >
-                        {puedeGenerarOMostrarQr(boletoGenerado.estado)
-                          ? 'Pase de Abordaje'
-                          : 'Pago en Validación'}
-                      </Badge>
-                    </div>
+                        <div className="flex justify-between items-center border-b border-neutral-200 pb-2 mb-3">
+                          <div className="text-left">
+                            <span className="text-[10px] uppercase font-bold text-brand-600 block">
+                              Cooperativa de Transportes
+                            </span>
+                            <h4 className="text-sm font-black text-neutral-900">
+                              {getCoop(selectedFrecuencia.cooperativaId)?.nombre || 'Ambato Express'}
+                            </h4>
+                          </div>
+                          <Badge
+                            variant={puedeGenerarOMostrarQr(boleto.estado) ? 'success' : 'warning'}
+                          >
+                            {puedeGenerarOMostrarQr(boleto.estado)
+                              ? 'Pase de Abordaje'
+                              : 'Pago en Validación'}
+                          </Badge>
+                        </div>
 
-                    {puedeGenerarOMostrarQr(boletoGenerado.estado) ? (
-                      <>
-                        <div className="flex justify-center mb-3 p-3 bg-white rounded-xl shadow-inner border border-neutral-100">
-                          <QRCodeSVG
-                            value={boletoGenerado.codigoQr || boletoGenerado.id}
-                            size={190}
-                            level="H"
-                            includeMargin={true}
-                          />
+                        {puedeGenerarOMostrarQr(boleto.estado) ? (
+                          <>
+                            <div className="flex justify-center mb-3 p-3 bg-white rounded-xl shadow-inner border border-neutral-100">
+                              <QRCodeSVG
+                                value={boleto.codigoQr || boleto.id}
+                                size={170}
+                                level="H"
+                                includeMargin={true}
+                              />
+                            </div>
+                            <div className="font-mono text-xs font-bold text-brand-800 bg-brand-50 border border-brand-200 py-1 px-2 rounded mb-3">
+                              {boleto.codigoQr}
+                            </div>
+                          </>
+                        ) : (
+                          <div
+                            role="status"
+                            className="mb-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-1"
+                          >
+                            <p className="text-xs font-black text-amber-900">
+                              🔒 Código QR bloqueado hasta aprobación de pago
+                            </p>
+                            <p className="text-[11px] text-amber-800 leading-relaxed">
+                              Por seguridad (RFC-009), el código QR y la descarga del pase de abordaje solo se habilitan cuando oficina aprueba tu comprobante de pago.
+                            </p>
+                          </div>
+                        )}
+                        <div className="text-left text-xs space-y-1.5 text-neutral-700">
+                          <div className="flex justify-between">
+                            <strong>Pasajero:</strong>
+                            <span className="font-bold text-neutral-900">{boleto.pasajeroNombre}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <strong>Cédula:</strong>
+                            <span>
+                              {boleto.pasajeroCedula} ({cedulaInfo?.provincia || 'Ecuador'})
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <strong>Tarifa / Beneficio:</strong>{' '}
+                            <Badge variant="cooperativa">
+                              {boleto.tipoPasajero?.toUpperCase() || 'GENERAL'}
+                            </Badge>
+                          </div>
+                          <div className="flex justify-between">
+                            <strong>Asiento:</strong>
+                            <span className="font-black text-brand-700 text-sm">#{boleto.asiento}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <strong>Tramo:</strong>
+                            <span>
+                              {nombreOrigen} ➔ {nombreDestino}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <strong>Descuento Legal:</strong>
+                            <span className="text-success-700">
+                              -${(boleto.descuento || 0).toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between border-t border-neutral-200 pt-1.5 text-sm font-bold">
+                            <span>Total:</span>
+                            <span className="text-brand-900">${boleto.precio.toFixed(2)}</span>
+                          </div>
+                          <div className="text-[10px] text-neutral-500 pt-1 text-center">
+                            Resolución ANT: {selectedFrecuencia.resolucionANT || 'ANT-CERT-2026'} · Válido con Cédula Original
+                          </div>
                         </div>
-                        <div className="font-mono text-xs font-bold text-brand-800 bg-brand-50 border border-brand-200 py-1 px-2 rounded mb-3">
-                          {boletoGenerado.codigoQr}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="mb-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-1">
-                        <p className="text-xs font-black text-amber-900">
-                          🔒 Código QR bloqueado hasta aprobación de pago
-                        </p>
-                        <p className="text-[11px] text-amber-800 leading-relaxed">
-                          Por seguridad (RFC-009), el código QR y la descarga del pase de abordaje solo se habilitan cuando oficina aprueba tu comprobante de transferencia.
-                        </p>
                       </div>
-                    )}
-                    <div className="text-left text-xs space-y-1.5 text-neutral-700">
-                      <div className="flex justify-between">
-                        <strong>Pasajero:</strong>
-                        <span className="font-bold text-neutral-900">{boletoGenerado.pasajeroNombre}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <strong>Cédula:</strong>
-                        <span>{boletoGenerado.pasajeroCedula} ({cedulaInfo?.provincia || 'Ecuador'})</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <strong>Tarifa / Beneficio:</strong>{' '}
-                        <Badge variant="cooperativa">
-                          {boletoGenerado.tipoPasajero?.toUpperCase() || 'GENERAL'}
-                        </Badge>
-                      </div>
-                      <div className="flex justify-between">
-                        <strong>Asiento:</strong>
-                        <span className="font-black text-brand-700 text-sm">#{boletoGenerado.asiento}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <strong>Tramo:</strong>
-                        <span>{nombreOrigen} ➔ {nombreDestino}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <strong>Descuento Legal:</strong>
-                        <span className="text-success-700">-${(boletoGenerado.descuento || 0).toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between border-t border-neutral-200 pt-1.5 text-sm font-bold">
-                        <span>Total Pagado:</span>
-                        <span className="text-brand-900">${boletoGenerado.precio.toFixed(2)}</span>
-                      </div>
-                      <div className="text-[10px] text-neutral-500 pt-1 text-center">
-                        Resolución ANT: {selectedFrecuencia.resolucionANT || 'ANT-CERT-2026'} · Válido con Cédula Original
-                      </div>
-                    </div>
+                    ))}
                   </div>
 
                   <div className="flex flex-wrap justify-center gap-3 pt-4">
                     {/* Botón de impresión directa: solo habilitado si el pago está aprobado (RFC-009) */}
-                    {puedeGenerarOMostrarQr(boletoGenerado.estado) && (
+                    {boletosGenerados.every((b) => puedeGenerarOMostrarQr(b.estado)) && (
                       <Button
                         variant="primary"
                         onClick={() => window.print()}
@@ -1804,8 +1859,8 @@ function BusquedaContent() {
                         <Button
                           variant="secondary"
                           onClick={() => {
-                            setBoletoGenerado(null);
-                            setSelectedSeat(null);
+                            setBoletosGenerados([]);
+                            setSelectedSeats([]);
                             setNombre('');
                             setCedula('');
                             setCedulaInfo(null);
@@ -1920,7 +1975,9 @@ function BusquedaContent() {
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     <div>
                       <h3 className="text-base font-bold text-neutral-900 mb-3 flex items-center justify-between">
-                        <span>2. Elige tu Asiento para este Tramo</span>
+                        <span>
+                          2. Elige {pasajerosFiltro} asiento{pasajerosFiltro === 1 ? '' : 's'} para este Tramo
+                        </span>
                         <span className="text-xs font-normal text-neutral-500">
                           Bus: {selectedBus?.placa || 'Unidad Asignada'}
                         </span>
@@ -1928,10 +1985,10 @@ function BusquedaContent() {
                       <p className="text-xs text-neutral-500 mb-3">
                         Asientos disponibles calculados exclusivamente para el tramo {nombreOrigen} ➔ {nombreDestino}.
                       </p>
-                      {selectedSeat !== null && reservaInicioMs !== null && !boletoGenerado && (
+                      {selectedSeats.length > 0 && reservaInicioMs !== null && boletosGenerados.length === 0 && (
                         <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-900">
                           <span className="font-semibold">
-                            ⏱ Reserva temporal de asiento #{selectedSeat}
+                            ⏱ Reserva temporal ({selectedSeats.map((s) => `#${s}`).join(', ')})
                           </span>
                           <span className="font-mono font-black text-amber-950">
                             {formatearTemporizadorMMSS(segundosRestantes)}
@@ -1948,9 +2005,9 @@ function BusquedaContent() {
                         asientosVIP={selectedBus ? selectedBus.asientosVIP : 8}
                         asientosVIPNumeros={selectedBus?.asientosVIPNumeros ?? null}
                         asientosOcupados={occupiedSeats}
-                        maxSeleccionables={1}
-                        seleccionados={selectedSeat === null ? [] : [selectedSeat]}
-                        onChange={(seleccionados) => setSelectedSeat(seleccionados[0] ?? null)}
+                        maxSeleccionables={pasajerosFiltro}
+                        seleccionados={selectedSeats}
+                        onChange={setSelectedSeats}
                       />
                     </div>
                     <div className="flex flex-col justify-between">
@@ -1973,17 +2030,22 @@ function BusquedaContent() {
                                 </span>
                               </div>
                               <div className="flex justify-between">
-                                <span>Asiento previsualizado:</span>
+                                <span>Asientos previsualizados:</span>
                                 <span className="font-bold text-neutral-900">
-                                  {selectedSeat
-                                    ? `#${selectedSeat} ${isVipSeat ? '(VIP +25%)' : '(Normal)'}`
-                                    : 'Selecciona en el croquis'}
+                                  {selectedSeats.length
+                                    ? selectedSeats
+                                        .map(
+                                          (seat) =>
+                                            `#${seat}${selectedBus?.asientosVIPNumeros?.includes(seat) ? ' (VIP)' : ''}`
+                                        )
+                                        .join(', ')
+                                    : `Selecciona ${pasajerosFiltro} asiento${pasajerosFiltro === 1 ? '' : 's'} en el croquis`}
                                 </span>
                               </div>
                               <div className="flex justify-between text-sm font-black text-neutral-900 border-t border-neutral-100 pt-2 mt-1">
                                 <span>Tarifa estimada del tramo:</span>
                                 <span className="text-brand-700 text-base">
-                                  ${desgloseTarifa.totalConVip.toFixed(2)} USD
+                                  ${(selectedSeats.length > 0 ? totalCompra : desgloseTarifa.totalConVip * pasajerosFiltro).toFixed(2)} USD
                                 </span>
                               </div>
                             </div>
@@ -2011,8 +2073,13 @@ function BusquedaContent() {
                       ) : (
                         <form onSubmit={handleConfirmPurchase} className="space-y-4">
                           <h3 className="text-base font-bold text-neutral-900 mb-1">
-                            3. Datos del Pasajero y Validación ANT
+                            3. Datos del pasajero principal y Validación ANT
                           </h3>
+                          {pasajerosFiltro > 1 && (
+                            <p className="text-xs text-neutral-600">
+                              Se emitirá un boleto por cada asiento seleccionado ({pasajerosFiltro} boletos). El nombre y la cédula ingresados se registrarán en cada boleto.
+                            </p>
+                          )}
 
                           {errorMsg && (
                             <div className="p-3 bg-brand-50 text-brand-700 text-xs rounded-xl border border-brand-200 font-semibold">
@@ -2386,28 +2453,33 @@ function BusquedaContent() {
                               <span>${desgloseTarifa.precioBase.toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between">
-                              <span>Asiento Seleccionado:</span>
+                              <span>Asientos Seleccionados:</span>
                               <span className="font-bold">
-                                {selectedSeat
-                                  ? `#${selectedSeat} ${isVipSeat ? '(VIP +25%)' : '(Normal)'}`
-                                  : 'No elegido'}
+                                {selectedSeats.length
+                                  ? selectedSeats
+                                      .map(
+                                        (seat) =>
+                                          `#${seat}${selectedBus?.asientosVIPNumeros?.includes(seat) ? ' (VIP)' : ''}`
+                                      )
+                                      .join(', ')
+                                  : `Selecciona ${pasajerosFiltro} asiento${pasajerosFiltro === 1 ? '' : 's'}`}
                               </span>
                             </div>
-                            {desgloseTarifa.recargoVip > 0 && (
+                            {totalRecargoVip > 0 && (
                               <div className="flex justify-between text-accent-700">
                                 <span>Recargo Servicio VIP (25%):</span>
-                                <span>+${desgloseTarifa.recargoVip.toFixed(2)}</span>
+                                <span>+${totalRecargoVip.toFixed(2)}</span>
                               </div>
                             )}
-                            {desgloseTarifa.aplicaDescuento && (
+                            {totalDescuento > 0 && (
                               <div className="flex justify-between text-success-700 font-bold bg-success-50 px-2 py-1 rounded border border-success-200">
                                 <span>Descuento 50% ANT ({desgloseTarifa.tipoBeneficiario.replace('_', ' ').toUpperCase()}):</span>
-                                <span>-${desgloseTarifa.valorDescuento.toFixed(2)}</span>
+                                <span>-${totalDescuento.toFixed(2)}</span>
                               </div>
                             )}
                             <div className="flex justify-between text-sm font-black text-neutral-900 border-t border-neutral-200 pt-1.5 mt-1">
                               <span>Total a Pagar:</span>
-                              <span className="text-brand-700 text-base">${desgloseTarifa.totalConVip.toFixed(2)}</span>
+                              <span className="text-brand-700 text-base">${totalCompra.toFixed(2)}</span>
                             </div>
                             <div className="text-[10px] text-neutral-500 italic pt-1">
                               {desgloseTarifa.justificacionLegal}
@@ -2431,7 +2503,7 @@ function BusquedaContent() {
                             variant="primary"
                             disabled={
                               submitting ||
-                              !selectedSeat ||
+                              selectedSeats.length !== pasajerosFiltro ||
                               !!errorTramo ||
                               loadingTramo ||
                               (cedula.length === 10 && !cedulaInfo?.valida)
@@ -2439,8 +2511,8 @@ function BusquedaContent() {
                             className="w-full py-3 text-base font-bold shadow-lg shadow-brand-700/20"
                           >
                             {submitting
-                              ? 'Emitiendo Boleto...'
-                              : `Confirmar y Emitir Boleto ($${desgloseTarifa.totalConVip.toFixed(2)})`}
+                              ? 'Emitiendo Boletos...'
+                              : `Confirmar ${pasajerosFiltro} boleto${pasajerosFiltro === 1 ? '' : 's'} ($${totalCompra.toFixed(2)})`}
                           </Button>
                         </form>
                       )}
