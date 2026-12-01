@@ -12,11 +12,13 @@ import {
   calcularSegundosRestantesReserva,
   formatearTemporizadorMMSS,
 } from '@/lib/services/reservaExpiracionService';
-import { construirSecuenciaParadas } from '@/lib/services/tramosService';
+import {
+  construirSecuenciaParadas,
+  normalizarCiudadCanonica,
+  sonMismaCiudad,
+} from '@/lib/services/tramosService';
 import {
   validarCedulaDetallada,
-  validarCedulaEcuatoriana,
-  calcularTarifaFinal,
   calcularEdad,
 } from '@/lib/services/cedulaService';
 import {
@@ -26,6 +28,17 @@ import {
   normalizarCantidadPasajeros,
   mostrarDuracionViaje,
   fechaLocalActual,
+  crearPasajeroVacio,
+  crearPasajeroDesdeCuenta,
+  estaUsandoDatosCuenta,
+  esPasajeroCompleto,
+  requiereDatosIndividualesGrupo,
+  sincronizarListaPasajeros,
+  calcularCotizacionReserva,
+  validarPasajerosReserva,
+  tieneDatosPasajero,
+  type PerfilCuentaPasajero,
+  type DatosPasajeroFormulario,
   type TipoAsientoFiltro,
   type TipoViajeFiltro,
   type FiltrosBusquedaAvanzados,
@@ -39,7 +52,7 @@ import type {
   ParadaFrecuenciaRow,
   ParadaRuta,
   CalculoTarifaTramo,
-  ResultadoValidacionCedula,
+  PlantillaBusRow,
 } from '@/lib/types';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -59,6 +72,7 @@ function BusquedaContent() {
   const [cooperativas, setCooperativas] = useState<CooperativaRow[]>([]);
   const [destacadasIds, setDestacadasIds] = useState<string[]>([]);
   const [buses, setBuses] = useState<BusRow[]>([]);
+  const [plantillasBus, setPlantillasBus] = useState<PlantillaBusRow[]>([]);
   const [rutas, setRutas] = useState<RutaRow[]>([]);
   const [paradas, setParadas] = useState<ParadaFrecuenciaRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -274,13 +288,14 @@ function BusquedaContent() {
     async function loadData() {
       try {
         setLoading(true);
-        const [frecData, coopData, busData, rutaData, paradasData, destIds] = await Promise.all([
+        const [frecData, coopData, busData, rutaData, paradasData, destIds, plantillasData] = await Promise.all([
           dataService.getFrecuencias(),
           dataService.getCooperativas(),
           dataService.getBuses(),
           dataService.getRutas(),
           dataService.getParadas(),
           dataService.getFrecuenciaIdsDestacadasVigentes(),
+          dataService.getPlantillasBus(),
         ]);
         setFrecuencias(frecData);
         setCooperativas(coopData);
@@ -288,6 +303,7 @@ function BusquedaContent() {
         setRutas(rutaData);
         setParadas(paradasData);
         setDestacadasIds(destIds);
+        setPlantillasBus(plantillasData);
 
         const supabase = createClient();
         const {
@@ -304,23 +320,27 @@ function BusquedaContent() {
           const rol = p?.rol || 'usuario';
           setUserRole(rol);
 
+          const datosCuenta: PerfilCuentaPasajero | null =
+            p?.nombre || p?.cedula
+              ? { nombre: p?.nombre?.trim() || '', cedula: p?.cedula?.trim() || '' }
+              : null;
+          setPerfilCuenta(datosCuenta);
+
           const esModoTaquilla = rol === 'oficinista' || rol === 'admin' || searchParams.get('modo') === 'taquilla';
-          if (!esModoTaquilla) {
-            if (p?.nombre) setNombre(p.nombre);
-            if (p?.cedula) {
-              setCedula(p.cedula);
-              const clean = p.cedula.trim().replace(/-/g, '');
-              if (clean.length === 10) setCedulaInfo(validarCedulaDetallada(clean));
-            }
+          if (!esModoTaquilla && datosCuenta) {
+            setPasajerosForm((prev) => {
+              const lista = [...prev];
+              lista[0] = crearPasajeroDesdeCuenta(datosCuenta);
+              return lista;
+            });
           } else {
             // En taquilla el formulario debe iniciar siempre VACÍO (ECU-6)
-            setNombre('');
-            setCedula('');
-            setCedulaInfo(null);
+            setPasajerosForm([crearPasajeroVacio()]);
           }
         } else {
           setAuthUserId(null);
           setUserRole(null);
+          setPerfilCuenta(null);
         }
       } catch (err) {
         console.error('Error al cargar catálogo de transporte desde dataService:', err);
@@ -348,15 +368,25 @@ function BusquedaContent() {
     }
   }, [coopFiltro, cooperativas, frecuencias]);
 
-  // Lista única de ciudades para autocompletado/selects
+  // Lista única de ciudades deduplicando alias equivalentes (ej. Baños y Baños de Agua Santa)
   const todasCiudades = useMemo(() => {
-    return Array.from(
-      new Set([
-        ...frecuencias.map((f) => f.origen),
-        ...frecuencias.map((f) => f.destino),
-        ...paradas.map((p) => p.ciudad),
-      ])
-    ).sort();
+    const porCanonica = new Map<string, string>();
+    const candidatas = [
+      ...frecuencias.map((f) => f.origen),
+      ...frecuencias.map((f) => f.destino),
+      ...paradas.map((p) => p.ciudad),
+    ];
+    for (const ciudad of candidatas) {
+      const limpia = ciudad.trim();
+      if (!limpia) continue;
+      const canonica = normalizarCiudadCanonica(limpia);
+      const actual = porCanonica.get(canonica);
+      // Preferir el nombre más descriptivo (ej. "Baños de Agua Santa" sobre "Baños")
+      if (!actual || limpia.length > actual.length) {
+        porCanonica.set(canonica, limpia);
+      }
+    }
+    return Array.from(porCanonica.values()).sort();
   }, [frecuencias, paradas]);
 
   // Lista de marcas, modelos y carrocerías disponibles
@@ -437,11 +467,18 @@ function BusquedaContent() {
             paradas.filter((p) => p.frecuenciaId === frecuencia.id)
           );
           const origen = origenFiltro
-            ? secuencia.find((p) => p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase())) || secuencia[0]
+            ? secuencia.find(
+                (p) =>
+                  sonMismaCiudad(p.ciudad, origenFiltro) ||
+                  p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase())
+              ) || secuencia[0]
             : secuencia[0];
           const destino = destinoFiltro
-            ? secuencia.find((p) => p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase())) ||
-              secuencia[secuencia.length - 1]
+            ? secuencia.find(
+                (p) =>
+                  sonMismaCiudad(p.ciudad, destinoFiltro) ||
+                  p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase())
+              ) || secuencia[secuencia.length - 1]
             : secuencia[secuencia.length - 1];
 
           if (!origen || !destino || origen.orden >= destino.orden) {
@@ -505,6 +542,7 @@ function BusquedaContent() {
   // Datos del pasajero y validación de cédula (Issue #15, ECU-6)
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [perfilCuenta, setPerfilCuenta] = useState<PerfilCuentaPasajero | null>(null);
   const esTaquilla = useMemo(() => {
     return (
       userRole === 'oficinista' ||
@@ -513,13 +551,15 @@ function BusquedaContent() {
     );
   }, [userRole, searchParams]);
 
-  const [nombre, setNombre] = useState('');
-  const [cedula, setCedula] = useState('');
-  const [cedulaInfo, setCedulaInfo] = useState<ResultadoValidacionCedula | null>(null);
-  const [fechaNacimiento, setFechaNacimiento] = useState('');
-  const [esDiscapacitado, setEsDiscapacitado] = useState(false);
-  const [porcentajeDiscapacidad, setPorcentajeDiscapacidad] = useState<number>(40);
-  const [carnetConadis, setCarnetConadis] = useState('');
+  const [pasajerosForm, setPasajerosForm] = useState<DatosPasajeroFormulario[]>(() => [
+    crearPasajeroVacio(),
+  ]);
+  const [pasajeroActivoIdx, setPasajeroActivoIdx] = useState<number>(0);
+
+  useEffect(() => {
+    setPasajerosForm((prev) => sincronizarListaPasajeros(prev, pasajerosFiltro));
+    setPasajeroActivoIdx((idx) => Math.min(idx, Math.max(0, pasajerosFiltro - 1)));
+  }, [pasajerosFiltro]);
 
   // Método de pago y emisión (ECU-4 online: depósito/transferencia; Issue #70 taquilla: efectivo/transferencia/tarjeta)
   const [metodoPago, setMetodoPago] = useState<'deposito' | 'transferencia' | 'efectivo' | 'tarjeta'>('deposito');
@@ -591,17 +631,15 @@ function BusquedaContent() {
     setErrorTramo(null);
 
     // En taquilla (oficinista) el formulario del pasajero siempre inicia vacío (ECU-6); online inicia en depósito (ECU-4)
+    setPasajeroActivoIdx(0);
+    setMostrarDescuentoAnt(false);
     if (esTaquilla) {
-      setNombre('');
-      setCedula('');
-      setCedulaInfo(null);
-      setFechaNacimiento('');
-      setEsDiscapacitado(false);
-      setCarnetConadis('');
+      setPasajerosForm(sincronizarListaPasajeros([], pasajerosFiltro));
       setMetodoPago('efectivo');
       setComprobanteUrl('');
       setComprobanteFile(null);
     } else {
+      setPasajerosForm((prev) => sincronizarListaPasajeros(prev, pasajerosFiltro));
       setMetodoPago('deposito');
     }
 
@@ -614,13 +652,21 @@ function BusquedaContent() {
 
     const defOrigenBase = secuencia[0]?.id || '';
     const matchOrigen = origenFiltro
-      ? secuencia.find((p) => p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase()))
+      ? secuencia.find(
+          (p) =>
+            sonMismaCiudad(p.ciudad, origenFiltro) ||
+            p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase())
+        )
       : null;
     const defOrigen = matchOrigen ? matchOrigen.id : defOrigenBase;
 
     const defDestinoBase = secuencia[secuencia.length - 1]?.id || '';
     const matchDestino = destinoFiltro
-      ? secuencia.find((p) => p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase()))
+      ? secuencia.find(
+          (p) =>
+            sonMismaCiudad(p.ciudad, destinoFiltro) ||
+            p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase())
+        )
       : null;
     const defDestino = matchDestino ? matchDestino.id : defDestinoBase;
     setSelectedOrigenId(defOrigen);
@@ -754,22 +800,59 @@ function BusquedaContent() {
     }
   };
 
+  const pasajeroActual = pasajerosForm[pasajeroActivoIdx] ?? crearPasajeroVacio();
+
+  const actualizarPasajeroActivo = (cambios: Partial<DatosPasajeroFormulario>) => {
+    setPasajerosForm((prev) => {
+      const lista = sincronizarListaPasajeros(prev, pasajerosFiltro);
+      lista[pasajeroActivoIdx] = { ...lista[pasajeroActivoIdx], ...cambios };
+      return lista;
+    });
+  };
+
   const handleCedulaChange = (valor: string) => {
-    setCedula(valor);
-    const clean = valor.trim().replace(/-/g, '');
+    actualizarPasajeroActivo({ cedula: valor });
+  };
+
+  const cedulaInfoActual = useMemo(() => {
+    const clean = pasajeroActual.cedula.trim().replace(/-/g, '');
     if (clean.length === 10) {
-      const res = validarCedulaDetallada(clean);
-      setCedulaInfo(res);
-    } else if (clean.length > 0) {
-      setCedulaInfo({
+      return validarCedulaDetallada(clean);
+    }
+    if (clean.length > 0) {
+      return {
         valida: false,
         cedula: clean,
         mensaje: `Cédula incompleta (${clean.length}/10 dígitos).`,
-      });
-    } else {
-      setCedulaInfo(null);
+      };
     }
+    return null;
+  }, [pasajeroActual.cedula]);
+
+  const handleLimpiarDatosPasajero = () => {
+    actualizarPasajeroActivo(crearPasajeroVacio());
+    setMostrarDescuentoAnt(false);
+    setErrorMsg(null);
   };
+
+  const handleUsarDatosCuenta = () => {
+    if (!perfilCuenta) return;
+    actualizarPasajeroActivo({
+      nombre: perfilCuenta.nombre,
+      cedula: perfilCuenta.cedula,
+    });
+    setErrorMsg(null);
+  };
+
+  const usandoDatosCuentaActual = estaUsandoDatosCuenta(pasajeroActual, perfilCuenta);
+  const requiereGrupoIndividual = requiereDatosIndividualesGrupo(pasajerosFiltro);
+  const pasajerosCompletosCount = useMemo(
+    () =>
+      sincronizarListaPasajeros(pasajerosForm, pasajerosFiltro).filter((p) =>
+        esPasajeroCompleto(p)
+      ).length,
+    [pasajerosForm, pasajerosFiltro]
+  );
 
   const handleCloseBooking = () => {
     setSelectedFrecuencia(null);
@@ -778,7 +861,7 @@ function BusquedaContent() {
     setBoletosGenerados([]);
     setCalculoTramo(null);
     setErrorTramo(null);
-    setCedulaInfo(null);
+    setPasajeroActivoIdx(0);
     setComprobanteFile(null);
     setComprobanteUrl('');
   };
@@ -789,40 +872,27 @@ function BusquedaContent() {
   const nombreDestino = paradaDestinoObj?.ciudad || selectedFrecuencia?.destino || 'Destino';
 
   const precioBaseTramo = calculoTramo?.precioCalculadoTramo ?? selectedFrecuencia?.precioBase ?? 0;
-  const isVipSeat = selectedBus?.asientosVIPNumeros?.includes(selectedSeats[0] ?? -1) ?? false;
 
-  const desgloseTarifa = useMemo(() => {
-    return calcularTarifaFinal(
-      precioBaseTramo,
-      fechaNacimiento || null,
-      esDiscapacitado,
-      esDiscapacitado ? porcentajeDiscapacidad : undefined,
-      isVipSeat
-    );
-  }, [precioBaseTramo, fechaNacimiento, esDiscapacitado, porcentajeDiscapacidad, isVipSeat]);
-
-  const tarifasSeleccionadas = useMemo(
+  const cotizacionReserva = useMemo(
     () =>
-      selectedSeats.map((asiento) => {
-        const vip = selectedBus?.asientosVIPNumeros?.includes(asiento) ?? false;
-        return calcularTarifaFinal(
-          precioBaseTramo,
-          fechaNacimiento || null,
-          esDiscapacitado,
-          esDiscapacitado ? porcentajeDiscapacidad : undefined,
-          vip
-        );
+      calcularCotizacionReserva({
+        precioBaseTramo,
+        selectedSeats,
+        pasajeros: pasajerosForm,
+        asientosVIPNumeros: selectedBus?.asientosVIPNumeros ?? null,
+        pasajerosFiltro,
       }),
-    [selectedSeats, selectedBus, precioBaseTramo, fechaNacimiento, esDiscapacitado, porcentajeDiscapacidad]
+    [precioBaseTramo, selectedSeats, pasajerosForm, selectedBus?.asientosVIPNumeros, pasajerosFiltro]
   );
 
-  const totalCompra = tarifasSeleccionadas.reduce((total, tarifa) => total + tarifa.totalConVip, 0);
-  const totalRecargoVip = tarifasSeleccionadas.reduce((total, tarifa) => total + tarifa.recargoVip, 0);
-  const totalDescuento = tarifasSeleccionadas.reduce((total, tarifa) => total + tarifa.valorDescuento, 0);
+  const desgloseTarifa = cotizacionReserva.items[pasajeroActivoIdx]?.tarifa ?? cotizacionReserva.items[0].tarifa;
+  const totalCompra = cotizacionReserva.totalPagar;
+  const totalRecargoVip = cotizacionReserva.totalRecargoVip;
+  const totalDescuento = cotizacionReserva.totalDescuento;
 
   const edadCalculada = useMemo(() => {
-    return fechaNacimiento ? calcularEdad(fechaNacimiento) : null;
-  }, [fechaNacimiento]);
+    return pasajeroActual.fechaNacimiento ? calcularEdad(pasajeroActual.fechaNacimiento) : null;
+  }, [pasajeroActual.fechaNacimiento]);
 
   const handleConfirmPurchase = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -836,14 +906,13 @@ function BusquedaContent() {
       );
       return;
     }
-    if (!nombre.trim()) {
-      setErrorMsg('Por favor completa tus nombres y apellidos completos.');
-      return;
-    }
 
-    if (!validarCedulaEcuatoriana(cedula)) {
-      const detalle = validarCedulaDetallada(cedula);
-      setErrorMsg(`Cédula de identidad ecuatoriana inválida: ${detalle.mensaje}`);
+    const validacionPasajeros = validarPasajerosReserva(pasajerosForm, pasajerosFiltro);
+    if (!validacionPasajeros.valido) {
+      if (typeof validacionPasajeros.indiceInvalido === 'number') {
+        setPasajeroActivoIdx(validacionPasajeros.indiceInvalido);
+      }
+      setErrorMsg(validacionPasajeros.mensaje || 'Completa los datos de los pasajeros antes de continuar.');
       return;
     }
 
@@ -939,22 +1008,15 @@ function BusquedaContent() {
           ? 'COMPLETADO'
           : 'PENDIENTE_APROBACION';
 
-      const payloadBoletos = selectedSeats.map((asiento) => {
-        const vip = selectedBus?.asientosVIPNumeros?.includes(asiento) ?? false;
-        const tarifa = calcularTarifaFinal(
-          precioBaseTramo,
-          fechaNacimiento || null,
-          esDiscapacitado,
-          esDiscapacitado ? porcentajeDiscapacidad : undefined,
-          vip
-        );
+      const payloadBoletos = cotizacionReserva.items.map((item, idx) => {
+        const asiento = item.asiento ?? selectedSeats[idx];
         return {
           rutaId: selectedRuta!.id,
           pasajeroId: authUserId,
           asiento,
-          precio: tarifa.totalConVip,
-          descuento: tarifa.valorDescuento,
-          tipoPasajero: tarifa.tipoBeneficiario,
+          precio: item.tarifa.totalConVip,
+          descuento: item.tarifa.valorDescuento,
+          tipoPasajero: item.tarifa.tipoBeneficiario,
           metodoPago,
           comprobanteUrl: finalComprobanteUrl,
           estado: estadoInicial,
@@ -962,8 +1024,8 @@ function BusquedaContent() {
           vendidoPorChoferId: null,
           paradaOrigenId: selectedOrigenId || null,
           paradaDestinoId: selectedDestinoId || null,
-          pasajeroNombre: nombre.trim(),
-          pasajeroCedula: cedula.trim().replace(/-/g, ''),
+          pasajeroNombre: item.pasajero.nombre.trim(),
+          pasajeroCedula: item.pasajero.cedula.trim().replace(/-/g, ''),
           abordadoAt: null,
         };
       });
@@ -1445,7 +1507,14 @@ function BusquedaContent() {
                 <div className="flex flex-col gap-3.5">
                   {resultadosDisponibles.map((frec) => {
                     const coop = getCoop(frec.cooperativaId);
-                    const paradasFrec = paradas.filter((p) => p.frecuenciaId === frec.id);
+                    const paradasFrec = paradas
+                      .filter(
+                        (p) =>
+                          p.frecuenciaId === frec.id &&
+                          !sonMismaCiudad(p.ciudad, frec.origen) &&
+                          !sonMismaCiudad(p.ciudad, frec.destino)
+                      )
+                      .sort((a, b) => a.orden - b.orden);
                     const rutaFecha = rutas.find(
                       (r) => r.frecuenciaId === frec.id && r.fecha.split('T')[0] === fechaFiltro
                     );
@@ -1793,7 +1862,8 @@ function BusquedaContent() {
                           <div className="flex justify-between">
                             <strong>Cédula:</strong>
                             <span>
-                              {boleto.pasajeroCedula} ({cedulaInfo?.provincia || 'Ecuador'})
+                              {boleto.pasajeroCedula} (
+                              {validarCedulaDetallada(boleto.pasajeroCedula || '').provincia || 'Ecuador'})
                             </span>
                           </div>
                           <div className="flex justify-between items-center">
@@ -1852,9 +1922,8 @@ function BusquedaContent() {
                           onClick={() => {
                             setBoletosGenerados([]);
                             setSelectedSeats([]);
-                            setNombre('');
-                            setCedula('');
-                            setCedulaInfo(null);
+                            setPasajerosForm(sincronizarListaPasajeros([], pasajerosFiltro));
+                            setPasajeroActivoIdx(0);
                             setComprobanteUrl('');
                             setComprobanteFile(null);
                             setErrorMsg(null);
@@ -1991,6 +2060,8 @@ function BusquedaContent() {
                         </div>
                       )}
                       <SeatSelector
+                        bus={selectedBus}
+                        plantillas={plantillasBus}
                         capacidad={selectedBus?.capacidad || 40}
                         asientosVIP={selectedBus ? selectedBus.asientosVIP : 8}
                         asientosVIPNumeros={selectedBus?.asientosVIPNumeros ?? null}
@@ -2064,16 +2135,94 @@ function BusquedaContent() {
                         </div>
                       ) : (
                         <form onSubmit={handleConfirmPurchase} className="space-y-4">
-                          <div>
-                            <h3 className="text-sm font-bold text-neutral-900">
-                              Datos del pasajero y pago
-                            </h3>
-                            {pasajerosFiltro > 1 && (
-                              <p className="text-xs text-neutral-500 mt-0.5">
-                                Se emitirán {pasajerosFiltro} boletos con los datos del pasajero principal.
-                              </p>
-                            )}
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-bold text-neutral-900">
+                                {pasajerosFiltro > 1
+                                  ? `Datos de pasajeros (${pasajerosCompletosCount}/${pasajerosFiltro})`
+                                  : 'Datos del pasajero y pago'}
+                              </h3>
+                              {requiereGrupoIndividual ? (
+                                <p className="text-xs text-neutral-500 mt-0.5">
+                                  Grupo de {pasajerosFiltro} pasajeros: completa los datos de cada persona para calcular su tarifa individual.
+                                </p>
+                              ) : pasajerosFiltro > 1 ? (
+                                <p className="text-xs text-neutral-500 mt-0.5">
+                                  Puedes ingresar datos individuales por pasajero para aplicar descuentos ANT en cada boleto.
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {perfilCuenta && !usandoDatosCuentaActual && (
+                                <button
+                                  type="button"
+                                  onClick={handleUsarDatosCuenta}
+                                  className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 transition-colors"
+                                >
+                                  Usar datos de mi cuenta
+                                </button>
+                              )}
+                              {tieneDatosPasajero(pasajeroActual) && (
+                                <button
+                                  type="button"
+                                  onClick={handleLimpiarDatosPasajero}
+                                  className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50 transition-colors"
+                                >
+                                  {usandoDatosCuentaActual ? 'Quitar datos de cuenta (otra persona)' : 'Limpiar datos'}
+                                </button>
+                              )}
+                            </div>
                           </div>
+
+                          {/* Selector compacto por pasajero (visible para múltiples pasajeros, obligatorio para 3+) */}
+                          {pasajerosFiltro >= 2 && (
+                            <div
+                              role="tablist"
+                              aria-label="Pasajeros de la reserva"
+                              className="flex flex-wrap gap-1.5 rounded-xl bg-neutral-100/90 p-1 border border-neutral-200/80"
+                            >
+                              {Array.from({ length: pasajerosFiltro }, (_, idx) => {
+                                const datosP = pasajerosForm[idx];
+                                const completo = esPasajeroCompleto(datosP);
+                                const asientoAsignado = selectedSeats[idx];
+                                const activo = pasajeroActivoIdx === idx;
+                                return (
+                                  <button
+                                    key={`tab-pasajero-${idx}`}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activo}
+                                    onClick={() => {
+                                      setPasajeroActivoIdx(idx);
+                                      setErrorMsg(null);
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all ${
+                                      activo
+                                        ? 'bg-white text-neutral-900 shadow-xs'
+                                        : 'text-neutral-600 hover:text-neutral-900'
+                                    }`}
+                                  >
+                                    <span>Pasajero {idx + 1}</span>
+                                    {asientoAsignado !== undefined && (
+                                      <span className="text-[10px] font-mono text-neutral-500">
+                                        #{asientoAsignado}
+                                      </span>
+                                    )}
+                                    <span
+                                      aria-hidden="true"
+                                      className={`h-1.5 w-1.5 rounded-full ${
+                                        completo
+                                          ? 'bg-success-600'
+                                          : requiereGrupoIndividual || idx === 0
+                                            ? 'bg-amber-400'
+                                            : 'bg-neutral-300'
+                                      }`}
+                                    />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
 
                           {errorMsg && (
                             <div className="p-3 bg-brand-50 text-brand-700 text-xs rounded-xl border border-brand-200 font-medium">
@@ -2081,44 +2230,44 @@ function BusquedaContent() {
                             </div>
                           )}
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                            <div className="min-w-0">
                               <label
                                 htmlFor="pasajero-nombre"
-                                className="block text-xs font-medium text-neutral-600 mb-1"
+                                className="block truncate text-xs font-medium text-neutral-600 mb-1"
                               >
-                                Nombres y apellidos *
+                                Nombres y apellidos
                               </label>
                               <input
                                 type="text"
                                 id="pasajero-nombre"
-                                required
-                                value={nombre}
-                                onChange={(e) => setNombre(e.target.value)}
+                                required={pasajeroActivoIdx === 0 || requiereGrupoIndividual}
+                                value={pasajeroActual.nombre}
+                                onChange={(e) => actualizarPasajeroActivo({ nombre: e.target.value })}
                                 placeholder="Ej: Andrés Toasa"
-                                className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                                className="h-10 w-full text-sm border border-neutral-200 rounded-xl px-3 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                               />
                             </div>
 
-                            <div>
+                            <div className="min-w-0">
                               <label
                                 htmlFor="pasajero-cedula"
-                                className="block text-xs font-medium text-neutral-600 mb-1"
+                                className="block truncate text-xs font-medium text-neutral-600 mb-1"
                               >
-                                Cédula ecuatoriana *
+                                Cédula ecuatoriana
                               </label>
                               <input
                                 type="text"
                                 id="pasajero-cedula"
-                                required
+                                required={pasajeroActivoIdx === 0 || requiereGrupoIndividual}
                                 maxLength={10}
-                                value={cedula}
+                                value={pasajeroActual.cedula}
                                 onChange={(e) => handleCedulaChange(e.target.value)}
                                 placeholder="Ej: 1804567897"
-                                className={`w-full text-sm border rounded-xl px-3 py-2 font-mono tracking-wider focus:ring-2 ${
-                                  cedulaInfo?.valida
+                                className={`h-10 w-full text-sm border rounded-xl px-3 font-mono tracking-wider focus:ring-2 ${
+                                  cedulaInfoActual?.valida
                                     ? 'border-success-500 bg-success-50/30 focus:ring-success-100'
-                                    : cedulaInfo && !cedulaInfo.valida
+                                    : cedulaInfoActual && !cedulaInfoActual.valida
                                       ? 'border-brand-400 bg-brand-50/30 focus:ring-brand-100'
                                       : 'border-neutral-200 focus:border-brand-500 focus:ring-brand-100'
                                 }`}
@@ -2126,35 +2275,45 @@ function BusquedaContent() {
                             </div>
                           </div>
 
-                          {cedulaInfo && (
+                          {cedulaInfoActual && (
                             <p
                               className={`text-xs font-medium -mt-2 ${
-                                cedulaInfo.valida ? 'text-success-700' : 'text-brand-600'
+                                cedulaInfoActual.valida ? 'text-success-700' : 'text-brand-600'
                               }`}
                             >
-                              {cedulaInfo.valida
-                                ? `✔ Cédula válida (${cedulaInfo.provincia})`
-                                : `✖ ${cedulaInfo.mensaje}`}
+                              {cedulaInfoActual.valida
+                                ? `✔ Cédula válida (${cedulaInfoActual.provincia})`
+                                : `✖ ${cedulaInfoActual.mensaje}`}
                             </p>
                           )}
 
-                          {/* Sección colapsable de Tarifa Preferencial ANT (Edad y Discapacidad) */}
+                          {/* Sección colapsable de Tarifa Preferencial ANT (Edad y Discapacidad por pasajero) */}
                           <div className="rounded-xl border border-neutral-200/90 bg-neutral-50/60 overflow-hidden">
                             <button
                               type="button"
                               onClick={() => setMostrarDescuentoAnt((prev) => !prev)}
-                              aria-expanded={mostrarDescuentoAnt || Boolean(fechaNacimiento) || esDiscapacitado}
+                              aria-expanded={
+                                mostrarDescuentoAnt ||
+                                Boolean(pasajeroActual.fechaNacimiento) ||
+                                pasajeroActual.esDiscapacitado
+                              }
                               className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-neutral-700 hover:bg-neutral-100/70 transition-colors"
                             >
                               <span>
-                                Tarifa preferencial ANT 50% (menor, adulto mayor o discapacidad)
+                                Tarifa preferencial ANT 50%{pasajerosFiltro > 1 ? ` · Pasajero ${pasajeroActivoIdx + 1}` : ''}
                               </span>
                               <span className="text-neutral-400 text-sm leading-none">
-                                {mostrarDescuentoAnt || Boolean(fechaNacimiento) || esDiscapacitado ? '−' : '+'}
+                                {mostrarDescuentoAnt ||
+                                Boolean(pasajeroActual.fechaNacimiento) ||
+                                pasajeroActual.esDiscapacitado
+                                  ? '−'
+                                  : '+'}
                               </span>
                             </button>
 
-                            {(mostrarDescuentoAnt || Boolean(fechaNacimiento) || esDiscapacitado) && (
+                            {(mostrarDescuentoAnt ||
+                              Boolean(pasajeroActual.fechaNacimiento) ||
+                              pasajeroActual.esDiscapacitado) && (
                               <div className="px-3.5 pb-3.5 pt-2 border-t border-neutral-200/80 space-y-3 bg-white">
                                 <div>
                                   <label
@@ -2166,8 +2325,10 @@ function BusquedaContent() {
                                   <input
                                     type="date"
                                     id="pasajero-fecha-nac"
-                                    value={fechaNacimiento}
-                                    onChange={(e) => setFechaNacimiento(e.target.value)}
+                                    value={pasajeroActual.fechaNacimiento}
+                                    onChange={(e) =>
+                                      actualizarPasajeroActivo({ fechaNacimiento: e.target.value })
+                                    }
                                     className="w-full text-xs border border-neutral-200 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:border-brand-500"
                                   />
                                   {edadCalculada !== null && edadCalculada >= 0 && (
@@ -2185,19 +2346,21 @@ function BusquedaContent() {
                                   <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-neutral-800">
                                     <input
                                       type="checkbox"
-                                      checked={esDiscapacitado}
-                                      onChange={(e) => setEsDiscapacitado(e.target.checked)}
+                                      checked={pasajeroActual.esDiscapacitado}
+                                      onChange={(e) =>
+                                        actualizarPasajeroActivo({ esDiscapacitado: e.target.checked })
+                                      }
                                       className="rounded text-brand-600 focus:ring-brand-500 w-4 h-4"
                                     />
                                     <span>Persona con discapacidad (mínimo 30%)</span>
                                   </label>
 
-                                  {esDiscapacitado && (
-                                    <div className="grid grid-cols-2 gap-2 pt-1">
-                                      <div>
+                                  {pasajeroActual.esDiscapacitado && (
+                                    <div className="grid grid-cols-2 gap-2 pt-1 items-end">
+                                      <div className="min-w-0">
                                         <label
                                           htmlFor="pasajero-discapacidad-pct"
-                                          className="block text-[11px] font-medium text-neutral-600 mb-0.5"
+                                          className="block truncate text-[11px] font-medium text-neutral-600 mb-1"
                                         >
                                           % Discapacidad
                                         </label>
@@ -2206,15 +2369,19 @@ function BusquedaContent() {
                                           id="pasajero-discapacidad-pct"
                                           min={30}
                                           max={100}
-                                          value={porcentajeDiscapacidad}
-                                          onChange={(e) => setPorcentajeDiscapacidad(Number(e.target.value))}
-                                          className="w-full text-xs border border-neutral-200 rounded-lg px-2.5 py-1.5 bg-white"
+                                          value={pasajeroActual.porcentajeDiscapacidad}
+                                          onChange={(e) =>
+                                            actualizarPasajeroActivo({
+                                              porcentajeDiscapacidad: Number(e.target.value),
+                                            })
+                                          }
+                                          className="h-9 w-full text-xs border border-neutral-200 rounded-lg px-2.5 bg-white"
                                         />
                                       </div>
-                                      <div>
+                                      <div className="min-w-0">
                                         <label
                                           htmlFor="pasajero-conadis"
-                                          className="block text-[11px] font-medium text-neutral-600 mb-0.5"
+                                          className="block truncate text-[11px] font-medium text-neutral-600 mb-1"
                                         >
                                           N° Carnet CONADIS
                                         </label>
@@ -2222,9 +2389,11 @@ function BusquedaContent() {
                                           type="text"
                                           id="pasajero-conadis"
                                           placeholder="Ej: CONADIS-0456"
-                                          value={carnetConadis}
-                                          onChange={(e) => setCarnetConadis(e.target.value)}
-                                          className="w-full text-xs border border-neutral-200 rounded-lg px-2.5 py-1.5 bg-white"
+                                          value={pasajeroActual.carnetConadis}
+                                          onChange={(e) =>
+                                            actualizarPasajeroActivo({ carnetConadis: e.target.value })
+                                          }
+                                          className="h-9 w-full text-xs border border-neutral-200 rounded-lg px-2.5 bg-white"
                                         />
                                       </div>
                                     </div>
@@ -2233,6 +2402,18 @@ function BusquedaContent() {
                               </div>
                             )}
                           </div>
+
+                          {pasajerosFiltro >= 2 && pasajeroActivoIdx < pasajerosFiltro - 1 && (
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setPasajeroActivoIdx((idx) => Math.min(pasajerosFiltro - 1, idx + 1))}
+                                className="text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline"
+                              >
+                                Siguiente: Pasajero {pasajeroActivoIdx + 2} →
+                              </button>
+                            </div>
+                          )}
 
                           {/* Método de Pago */}
                           <div>
@@ -2277,9 +2458,9 @@ function BusquedaContent() {
                               <div>
                                 <label
                                   htmlFor="card-number"
-                                  className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                  className="block text-[11px] font-semibold text-neutral-600 mb-1"
                                 >
-                                  Número de Tarjeta *
+                                  Número de tarjeta
                                 </label>
                                 <input
                                   id="card-number"
@@ -2293,17 +2474,17 @@ function BusquedaContent() {
                                     const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
                                     setCardNumber(formatted);
                                   }}
-                                  className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono tracking-wider focus:ring-2 focus:ring-brand-500"
+                                  className="h-9 w-full text-xs border border-neutral-300 rounded-lg px-2.5 bg-white font-mono tracking-wider focus:ring-2 focus:ring-brand-500"
                                 />
                               </div>
 
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <div className="sm:col-span-1">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                                <div className="min-w-0 sm:col-span-1">
                                   <label
                                     htmlFor="card-holder"
-                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                    className="block truncate text-[11px] font-semibold text-neutral-600 mb-1"
                                   >
-                                    Titular *
+                                    Titular
                                   </label>
                                   <input
                                     id="card-holder"
@@ -2311,16 +2492,16 @@ function BusquedaContent() {
                                     placeholder="Nombre en tarjeta"
                                     value={cardHolder}
                                     onChange={(e) => setCardHolder(e.target.value)}
-                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-brand-500"
+                                    className="h-9 w-full text-xs border border-neutral-300 rounded-lg px-2.5 bg-white focus:ring-2 focus:ring-brand-500"
                                   />
                                 </div>
 
-                                <div>
+                                <div className="min-w-0">
                                   <label
                                     htmlFor="card-expiry"
-                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                    className="block truncate text-[11px] font-semibold text-neutral-600 mb-1"
                                   >
-                                    Vencimiento (MM/AA) *
+                                    Vencimiento (MM/AA)
                                   </label>
                                   <input
                                     id="card-expiry"
@@ -2337,16 +2518,16 @@ function BusquedaContent() {
                                           : digits;
                                       setCardExpiry(formatted);
                                     }}
-                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono focus:ring-2 focus:ring-brand-500"
+                                    className="h-9 w-full text-xs border border-neutral-300 rounded-lg px-2.5 bg-white font-mono focus:ring-2 focus:ring-brand-500"
                                   />
                                 </div>
 
-                                <div>
+                                <div className="min-w-0">
                                   <label
                                     htmlFor="card-cvv"
-                                    className="block text-[11px] font-semibold text-neutral-600 mb-0.5"
+                                    className="block truncate text-[11px] font-semibold text-neutral-600 mb-1"
                                   >
-                                    CVV *
+                                    CVV
                                   </label>
                                   <input
                                     id="card-cvv"
@@ -2358,7 +2539,7 @@ function BusquedaContent() {
                                     onChange={(e) =>
                                       setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))
                                     }
-                                    className="w-full text-xs border border-neutral-300 rounded-lg px-2.5 py-2 bg-white font-mono focus:ring-2 focus:ring-brand-500"
+                                    className="h-9 w-full text-xs border border-neutral-300 rounded-lg px-2.5 bg-white font-mono focus:ring-2 focus:ring-brand-500"
                                   />
                                 </div>
                               </div>
@@ -2405,7 +2586,7 @@ function BusquedaContent() {
                                     htmlFor="comprobante-file-modal"
                                     className="block text-[11px] font-bold text-neutral-800 mb-1"
                                   >
-                                    Subir comprobante de {metodoPago === 'deposito' ? 'depósito' : 'transferencia'} (PDF, PNG o JPG) *
+                                    Subir comprobante de {metodoPago === 'deposito' ? 'depósito' : 'transferencia'} (PDF, PNG o JPG)
                                   </label>
                                   <input
                                     id="comprobante-file-modal"
@@ -2447,48 +2628,72 @@ function BusquedaContent() {
                             </div>
                           )}
 
-                          {/* Desglose de Pago Dinámico por Tramo y Descuentos ANT */}
-                          <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200 space-y-1.5 text-xs text-neutral-700">
+                          {/* Desglose de Pago Dinámico por Tramo, Asiento y Pasajero */}
+                          <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200/90 space-y-2 text-xs text-neutral-700">
                             <div className="flex justify-between">
-                              <span>Tramo Seleccionado:</span>
-                              <span className="font-bold text-neutral-900">
-                                {nombreOrigen} ➔ {nombreDestino}
+                              <span>Tarifa base tramo ({nombreOrigen} → {nombreDestino}):</span>
+                              <span className="font-semibold text-neutral-900">
+                                ${precioBaseTramo.toFixed(2)}
                               </span>
                             </div>
-                            <div className="flex justify-between">
-                              <span>Tarifa Base Tramo ANT:</span>
-                              <span>${desgloseTarifa.precioBase.toFixed(2)}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Asientos Seleccionados:</span>
-                              <span className="font-bold">
-                                {selectedSeats.length
-                                  ? selectedSeats
-                                      .map(
-                                        (seat) =>
-                                          `#${seat}${selectedBus?.asientosVIPNumeros?.includes(seat) ? ' (VIP)' : ''}`
-                                      )
-                                      .join(', ')
-                                  : `Selecciona ${pasajerosFiltro} asiento${pasajerosFiltro === 1 ? '' : 's'}`}
-                              </span>
-                            </div>
+
+                            {cotizacionReserva.items.length > 1 ? (
+                              <div className="space-y-1 border-t border-neutral-200/70 pt-2">
+                                {cotizacionReserva.items.map((item) => {
+                                  const nombreCorto =
+                                    item.pasajero.nombre.trim().split(' ').slice(0, 2).join(' ') ||
+                                    `Pasajero ${item.indice + 1}`;
+                                  const etiquetaTarifa =
+                                    item.tarifa.tipoBeneficiario === 'general'
+                                      ? 'General'
+                                      : `${item.tarifa.tipoBeneficiario.replace('_', ' ')} (-50%)`;
+                                  return (
+                                    <div
+                                      key={`resumen-item-${item.indice}`}
+                                      className="flex items-center justify-between gap-2 text-[11px]"
+                                    >
+                                      <span className="truncate text-neutral-600">
+                                        <strong className="text-neutral-800">
+                                          {item.asiento !== null ? `#${item.asiento}` : `P${item.indice + 1}`}
+                                          {item.esVip ? ' VIP' : ''}
+                                        </strong>{' '}
+                                        · {nombreCorto} ({etiquetaTarifa})
+                                      </span>
+                                      <span className="font-semibold text-neutral-900 shrink-0">
+                                        ${item.tarifa.totalConVip.toFixed(2)}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="flex justify-between">
+                                <span>Asiento:</span>
+                                <span className="font-semibold text-neutral-900">
+                                  {selectedSeats.length
+                                    ? `#${selectedSeats[0]}${selectedBus?.asientosVIPNumeros?.includes(selectedSeats[0]) ? ' (VIP)' : ''}`
+                                    : 'Selecciona 1 asiento'}
+                                </span>
+                              </div>
+                            )}
+
                             {totalRecargoVip > 0 && (
                               <div className="flex justify-between text-accent-700">
-                                <span>Recargo Servicio VIP (25%):</span>
+                                <span>Recargo servicio VIP (+25%):</span>
                                 <span>+${totalRecargoVip.toFixed(2)}</span>
                               </div>
                             )}
                             {totalDescuento > 0 && (
-                              <div className="flex justify-between text-success-700 font-bold bg-success-50 px-2 py-1 rounded border border-success-200">
-                                <span>Descuento 50% ANT ({desgloseTarifa.tipoBeneficiario.replace('_', ' ').toUpperCase()}):</span>
+                              <div className="flex justify-between text-success-700 font-semibold bg-success-50 px-2.5 py-1 rounded-lg border border-success-200">
+                                <span>Descuento legal ANT (50%):</span>
                                 <span>-${totalDescuento.toFixed(2)}</span>
                               </div>
                             )}
-                            <div className="flex justify-between text-sm font-black text-neutral-900 border-t border-neutral-200 pt-1.5 mt-1">
-                              <span>Total a Pagar:</span>
+                            <div className="flex justify-between text-sm font-extrabold text-neutral-900 border-t border-neutral-200 pt-2">
+                              <span>Total a pagar:</span>
                               <span className="text-brand-700 text-base">${totalCompra.toFixed(2)}</span>
                             </div>
-                            <div className="text-[10px] text-neutral-500 italic pt-1">
+                            <div className="text-[10px] text-neutral-500">
                               {desgloseTarifa.justificacionLegal}
                             </div>
                           </div>
@@ -2513,7 +2718,8 @@ function BusquedaContent() {
                               selectedSeats.length !== pasajerosFiltro ||
                               !!errorTramo ||
                               loadingTramo ||
-                              (cedula.length === 10 && !cedulaInfo?.valida)
+                              (pasajeroActual.cedula.trim().replace(/-/g, '').length === 10 &&
+                                !cedulaInfoActual?.valida)
                             }
                             className="w-full py-3 text-base font-bold shadow-lg shadow-brand-700/20"
                           >

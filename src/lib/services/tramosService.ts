@@ -24,6 +24,44 @@ import type {
   DisponibilidadAsientoTramo,
 } from '@/lib/types';
 
+const ALIAS_CIUDADES_ECUADOR: Record<string, string> = {
+  banos: 'banos de agua santa',
+  'banos de agua santa': 'banos de agua santa',
+  'quito quitumbe': 'quito',
+  'quito carcelen': 'quito',
+  'terminal quitumbe': 'quito',
+  'ambato terminal sur': 'ambato',
+  'terminal sur ambato': 'ambato',
+  'cuenca santa ana': 'cuenca',
+};
+
+/**
+ * Normaliza el nombre de una ciudad removiendo tildes, paréntesis y unificando
+ * alias frecuentes en Ecuador (ej. "Baños" === "Baños de Agua Santa").
+ */
+export function normalizarCiudadCanonica(txt: string): string {
+  const limpia = txt
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return ALIAS_CIUDADES_ECUADOR[limpia] ?? limpia;
+}
+
+/**
+ * Determina si dos nombres de ciudad corresponden al mismo destino/terminal.
+ */
+export function sonMismaCiudad(ciudadA: string, ciudadB: string): boolean {
+  const a = normalizarCiudadCanonica(ciudadA);
+  const b = normalizarCiudadCanonica(ciudadB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return a.startsWith(`${b} `) || b.startsWith(`${a} `);
+}
+
 /**
  * Construye la secuencia unificada y ordenada de paradas de una frecuencia.
  * 
@@ -41,18 +79,11 @@ export function construirSecuenciaParadas(
 ): ParadaRuta[] {
   const lista: ParadaRuta[] = [];
 
-  // Normalización para comparaciones insensibles a mayúsculas y acentos
-  const normalize = (txt: string) =>
-    txt.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
-  const normOrigen = normalize(frecuencia.origen);
-  const normDestino = normalize(frecuencia.destino);
-
   // Ordenar paradas intermedias existentes por su campo 'orden'
   const intermediasOrdenadas = [...paradasIntermedias].sort((a, b) => a.orden - b.orden);
 
-  const existeOrigen = intermediasOrdenadas.some((p) => normalize(p.ciudad) === normOrigen);
-  const existeDestino = intermediasOrdenadas.some((p) => normalize(p.ciudad) === normDestino);
+  const existeOrigen = intermediasOrdenadas.some((p) => sonMismaCiudad(p.ciudad, frecuencia.origen));
+  const existeDestino = intermediasOrdenadas.some((p) => sonMismaCiudad(p.ciudad, frecuencia.destino));
 
   // 1. Inyectar terminal origen si no está explícito en la tabla
   if (!existeOrigen) {
@@ -66,12 +97,15 @@ export function construirSecuenciaParadas(
     });
   }
 
-  // 2. Agregar paradas intermedias
+  // 2. Agregar paradas intermedias evitando duplicar la misma ciudad/terminal
   for (const p of intermediasOrdenadas) {
-    const normCiudad = normalize(p.ciudad);
+    if (lista.some((existente) => sonMismaCiudad(existente.ciudad, p.ciudad))) {
+      continue;
+    }
+
     let tipo: 'origen' | 'intermedia' | 'destino' = 'intermedia';
-    if (normCiudad === normOrigen) tipo = 'origen';
-    else if (normCiudad === normDestino) tipo = 'destino';
+    if (sonMismaCiudad(p.ciudad, frecuencia.origen)) tipo = 'origen';
+    else if (sonMismaCiudad(p.ciudad, frecuencia.destino)) tipo = 'destino';
 
     lista.push({
       id: p.id,
@@ -136,9 +170,9 @@ export function validarOrdenParadas(
     };
   }
 
-  // Buscar parada origen por ID exacto o por nombre de ciudad
+  // Buscar parada origen por ID exacto o por equivalencia de ciudad
   const paradaOrigen = secuenciaParadas.find(
-    (p) => p.id === origenIdentificador || normalize(p.ciudad) === normOrigen
+    (p) => p.id === origenIdentificador || sonMismaCiudad(p.ciudad, origenIdentificador)
   );
 
   if (!paradaOrigen) {
@@ -148,9 +182,9 @@ export function validarOrdenParadas(
     };
   }
 
-  // Buscar parada destino por ID exacto o por nombre de ciudad
+  // Buscar parada destino por ID exacto o por equivalencia de ciudad
   const paradaDestino = secuenciaParadas.find(
-    (p) => p.id === destinoIdentificador || normalize(p.ciudad) === normDestino
+    (p) => p.id === destinoIdentificador || sonMismaCiudad(p.ciudad, destinoIdentificador)
   );
 
   if (!paradaDestino) {

@@ -8,6 +8,7 @@ import { ejecutarPruebasReservaYQr } from './reservaExpiracionService.test';
 import { ejecutarPruebasFiltrosBusqueda } from '@/modules/busqueda/__tests__/busquedaFiltros.test';
 import { ejecutarPruebasFlotaValidacion } from './flotaValidacionService.test';
 import { ejecutarPruebasChoferRFC006 } from './choferRFC006.test';
+import { ejecutarPruebasReservaYCroquis } from './reservaYCroquis.test';
 
 console.log('================================================================');
 console.log('SUITE 1: TRAMOS INTERMEDIOS Y TARIFAS PROPORCIONALES (ISSUE #14)');
@@ -87,6 +88,14 @@ for (const d of resReservaQr.detalles) {
   console.log(d);
 }
 
+console.log('================================================================');
+console.log('SUITE 11: MULTIPASAJERO, DATOS DE CUENTA Y CROQUIS DE PLANTILLA DE BUS');
+console.log('================================================================');
+const resReservaCroquis = ejecutarPruebasReservaYCroquis();
+for (const d of resReservaCroquis.detalles) {
+  console.log(d);
+}
+
 const totalExitosas =
   resTramos.exitosas +
   resCedula.exitosas +
@@ -97,7 +106,8 @@ const totalExitosas =
   resRuc.exitosas +
   resPlanes.exitosas +
   resChofer.pasadas +
-  resReservaQr.exitosas;
+  resReservaQr.exitosas +
+  resReservaCroquis.exitosas;
 const totalFallidas =
   resTramos.fallidas +
   resCedula.fallidas +
@@ -108,7 +118,8 @@ const totalFallidas =
   resRuc.fallidas +
   resPlanes.fallidas +
   resChofer.fallidas +
-  resReservaQr.fallidas;
+  resReservaQr.fallidas +
+  resReservaCroquis.fallidas;
 
 console.log('================================================================');
 console.log(`TOTAL GENERAL: ${totalExitosas} EXITOSAS | ${totalFallidas} FALLIDAS`);

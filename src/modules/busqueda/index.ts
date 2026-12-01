@@ -10,6 +10,7 @@
  */
 
 import { dataService } from '@/lib/services/dataService';
+import { sonMismaCiudad } from '@/lib/services/tramosService';
 import type { FrecuenciaRow, RutaRow, BusRow, ParadaFrecuenciaRow } from '@/lib/types';
 
 export interface BusquedaModuleConfig {
@@ -171,23 +172,27 @@ export function filtrarFrecuenciasAvanzado(
       }
     }
 
-    // Filtros complementarios de Ciudad de Origen y Destino
+    // Filtros complementarios de Ciudad de Origen y Destino (reconociendo alias como Baños === Baños de Agua Santa)
     if (filtros.origen && filtros.origen.trim() !== '') {
       const origenTerm = filtros.origen.toLowerCase().trim();
-      const ciudadesFrec = [frec.origen, ...paradasFrec.map((p) => p.ciudad), frec.destino].map((c) =>
-        c.toLowerCase()
-      );
-      if (!ciudadesFrec.some((c) => c.includes(origenTerm))) {
+      const ciudadesFrec = [frec.origen, ...paradasFrec.map((p) => p.ciudad), frec.destino];
+      if (
+        !ciudadesFrec.some(
+          (c) => sonMismaCiudad(c, filtros.origen!) || c.toLowerCase().includes(origenTerm)
+        )
+      ) {
         return false;
       }
     }
 
     if (filtros.destino && filtros.destino.trim() !== '') {
       const destinoTerm = filtros.destino.toLowerCase().trim();
-      const ciudadesFrec = [frec.origen, ...paradasFrec.map((p) => p.ciudad), frec.destino].map((c) =>
-        c.toLowerCase()
-      );
-      if (!ciudadesFrec.some((c) => c.includes(destinoTerm))) {
+      const ciudadesFrec = [frec.origen, ...paradasFrec.map((p) => p.ciudad), frec.destino];
+      if (
+        !ciudadesFrec.some(
+          (c) => sonMismaCiudad(c, filtros.destino!) || c.toLowerCase().includes(destinoTerm)
+        )
+      ) {
         return false;
       }
     }
@@ -246,3 +251,5 @@ export function fechaLocalActual(ahora: Date = new Date()): string {
   local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
   return local.toISOString().split('T')[0];
 }
+
+export * from './reservaPasajeros';
