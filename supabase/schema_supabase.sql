@@ -147,15 +147,19 @@ CREATE TABLE "BitacoraViaje" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "rutaId" TEXT NOT NULL,
     "choferId" TEXT,
-    "evento" TEXT NOT NULL,
-    "fechaHora" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "tipoEvento" TEXT NOT NULL,
+    "descripcion" TEXT,
     "paradaId" TEXT,
-    "kilometraje" DOUBLE PRECISION,
-    "observaciones" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "boletoId" TEXT,
+    "fechaHora" TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "latitud" DOUBLE PRECISION,
+    "longitud" DOUBLE PRECISION,
+    "metadata" JSONB,
+    "createdAt" TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "BitacoraViaje_rutaId_fkey" FOREIGN KEY ("rutaId") REFERENCES "Ruta"("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "BitacoraViaje_choferId_fkey" FOREIGN KEY ("choferId") REFERENCES "Usuario"("id") ON DELETE SET NULL ON UPDATE CASCADE,
-    CONSTRAINT "BitacoraViaje_paradaId_fkey" FOREIGN KEY ("paradaId") REFERENCES "ParadaFrecuencia"("id") ON DELETE SET NULL ON UPDATE CASCADE
+    CONSTRAINT "BitacoraViaje_paradaId_fkey" FOREIGN KEY ("paradaId") REFERENCES "ParadaFrecuencia"("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "BitacoraViaje_tipoEvento_check" CHECK ("tipoEvento" IN ('INICIO_VIAJE', 'ESCALA_PARADA', 'VENTA_A_BORDO', 'INCIDENCIA', 'FIN_VIAJE', 'REVISION_TECNICA'))
 );
 
 -- 11. Tabla de Configuración de la App
@@ -212,6 +216,8 @@ CREATE TABLE "RutaDestacada" (
 
 -- Índices de rendimiento
 CREATE INDEX "Ruta_choferId_idx" ON "Ruta"("choferId");
+CREATE INDEX "BitacoraViaje_rutaId_idx" ON "BitacoraViaje"("rutaId");
+CREATE INDEX "BitacoraViaje_fechaHora_idx" ON "BitacoraViaje"("fechaHora" DESC);
 CREATE INDEX "SuscripcionCooperativa_coop_estado_idx" ON "SuscripcionCooperativa"("cooperativaId", "estado");
 CREATE UNIQUE INDEX "RutaDestacada_coop_frec_uq" ON "RutaDestacada"("cooperativaId", "frecuenciaId");
 
@@ -226,6 +232,7 @@ CREATE POLICY "Acceso total publico" ON "ParadaFrecuencia" FOR ALL USING (true);
 CREATE POLICY "Acceso total publico" ON "Ruta" FOR ALL USING (true);
 CREATE POLICY "Acceso total publico" ON "Boleto" FOR ALL USING (true);
 CREATE POLICY "Acceso total publico" ON "RegistroParada" FOR ALL USING (true);
+CREATE POLICY "Acceso total publico" ON "BitacoraViaje" FOR ALL USING (true);
 CREATE POLICY "Acceso total publico" ON "ConfiguracionApp" FOR ALL USING (true);
 CREATE POLICY "Acceso total publico" ON "PlanMembresia" FOR ALL USING (true);
 CREATE POLICY "Acceso total publico" ON "SuscripcionCooperativa" FOR ALL USING (true);
