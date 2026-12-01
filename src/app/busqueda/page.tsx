@@ -26,6 +26,8 @@ import {
   normalizarCantidadPasajeros,
   mostrarDuracionViaje,
   fechaLocalActual,
+  estaUsandoDatosCuenta,
+  type PerfilCuentaPasajero,
   type TipoAsientoFiltro,
   type TipoViajeFiltro,
   type FiltrosBusquedaAvanzados,
@@ -304,6 +306,12 @@ function BusquedaContent() {
           const rol = p?.rol || 'usuario';
           setUserRole(rol);
 
+          const datosCuenta: PerfilCuentaPasajero | null =
+            p?.nombre || p?.cedula
+              ? { nombre: p?.nombre?.trim() || '', cedula: p?.cedula?.trim() || '' }
+              : null;
+          setPerfilCuenta(datosCuenta);
+
           const esModoTaquilla = rol === 'oficinista' || rol === 'admin' || searchParams.get('modo') === 'taquilla';
           if (!esModoTaquilla) {
             if (p?.nombre) setNombre(p.nombre);
@@ -321,6 +329,7 @@ function BusquedaContent() {
         } else {
           setAuthUserId(null);
           setUserRole(null);
+          setPerfilCuenta(null);
         }
       } catch (err) {
         console.error('Error al cargar catálogo de transporte desde dataService:', err);
@@ -505,6 +514,7 @@ function BusquedaContent() {
   // Datos del pasajero y validación de cédula (Issue #15, ECU-6)
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [perfilCuenta, setPerfilCuenta] = useState<PerfilCuentaPasajero | null>(null);
   const esTaquilla = useMemo(() => {
     return (
       userRole === 'oficinista' ||
@@ -770,6 +780,36 @@ function BusquedaContent() {
       setCedulaInfo(null);
     }
   };
+
+  const handleLimpiarDatosPasajero = () => {
+    setNombre('');
+    setCedula('');
+    setCedulaInfo(null);
+    setFechaNacimiento('');
+    setEsDiscapacitado(false);
+    setPorcentajeDiscapacidad(40);
+    setCarnetConadis('');
+    setErrorMsg(null);
+  };
+
+  const handleUsarDatosCuenta = () => {
+    if (!perfilCuenta) return;
+    setNombre(perfilCuenta.nombre);
+    handleCedulaChange(perfilCuenta.cedula);
+    setErrorMsg(null);
+  };
+
+  const usandoDatosCuentaActual = estaUsandoDatosCuenta(
+    {
+      nombre,
+      cedula,
+      fechaNacimiento,
+      esDiscapacitado,
+      porcentajeDiscapacidad,
+      carnetConadis,
+    },
+    perfilCuenta
+  );
 
   const handleCloseBooking = () => {
     setSelectedFrecuencia(null);
@@ -2064,15 +2104,37 @@ function BusquedaContent() {
                         </div>
                       ) : (
                         <form onSubmit={handleConfirmPurchase} className="space-y-4">
-                          <div>
-                            <h3 className="text-sm font-bold text-neutral-900">
-                              Datos del pasajero y pago
-                            </h3>
-                            {pasajerosFiltro > 1 && (
-                              <p className="text-xs text-neutral-500 mt-0.5">
-                                Se emitirán {pasajerosFiltro} boletos con los datos del pasajero principal.
-                              </p>
-                            )}
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-bold text-neutral-900">
+                                Datos del pasajero y pago
+                              </h3>
+                              {pasajerosFiltro > 1 && (
+                                <p className="text-xs text-neutral-500 mt-0.5">
+                                  Se emitirán {pasajerosFiltro} boletos con los datos del pasajero principal.
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {perfilCuenta && !usandoDatosCuentaActual && (
+                                <button
+                                  type="button"
+                                  onClick={handleUsarDatosCuenta}
+                                  className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 transition-colors"
+                                >
+                                  Usar datos de mi cuenta
+                                </button>
+                              )}
+                              {(nombre.trim() || cedula.trim() || fechaNacimiento || esDiscapacitado) && (
+                                <button
+                                  type="button"
+                                  onClick={handleLimpiarDatosPasajero}
+                                  className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50 transition-colors"
+                                >
+                                  {usandoDatosCuentaActual ? 'Quitar datos de cuenta (otra persona)' : 'Limpiar datos'}
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           {errorMsg && (

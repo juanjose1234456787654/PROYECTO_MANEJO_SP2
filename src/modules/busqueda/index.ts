@@ -246,3 +246,5 @@ export function fechaLocalActual(ahora: Date = new Date()): string {
   local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
   return local.toISOString().split('T')[0];
 }
+
+export * from './reservaPasajeros';
