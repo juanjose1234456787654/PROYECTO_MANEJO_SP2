@@ -12,7 +12,11 @@ import {
   calcularSegundosRestantesReserva,
   formatearTemporizadorMMSS,
 } from '@/lib/services/reservaExpiracionService';
-import { construirSecuenciaParadas } from '@/lib/services/tramosService';
+import {
+  construirSecuenciaParadas,
+  normalizarCiudadCanonica,
+  sonMismaCiudad,
+} from '@/lib/services/tramosService';
 import {
   validarCedulaDetallada,
   calcularEdad,
@@ -364,15 +368,25 @@ function BusquedaContent() {
     }
   }, [coopFiltro, cooperativas, frecuencias]);
 
-  // Lista única de ciudades para autocompletado/selects
+  // Lista única de ciudades deduplicando alias equivalentes (ej. Baños y Baños de Agua Santa)
   const todasCiudades = useMemo(() => {
-    return Array.from(
-      new Set([
-        ...frecuencias.map((f) => f.origen),
-        ...frecuencias.map((f) => f.destino),
-        ...paradas.map((p) => p.ciudad),
-      ])
-    ).sort();
+    const porCanonica = new Map<string, string>();
+    const candidatas = [
+      ...frecuencias.map((f) => f.origen),
+      ...frecuencias.map((f) => f.destino),
+      ...paradas.map((p) => p.ciudad),
+    ];
+    for (const ciudad of candidatas) {
+      const limpia = ciudad.trim();
+      if (!limpia) continue;
+      const canonica = normalizarCiudadCanonica(limpia);
+      const actual = porCanonica.get(canonica);
+      // Preferir el nombre más descriptivo (ej. "Baños de Agua Santa" sobre "Baños")
+      if (!actual || limpia.length > actual.length) {
+        porCanonica.set(canonica, limpia);
+      }
+    }
+    return Array.from(porCanonica.values()).sort();
   }, [frecuencias, paradas]);
 
   // Lista de marcas, modelos y carrocerías disponibles
@@ -453,11 +467,18 @@ function BusquedaContent() {
             paradas.filter((p) => p.frecuenciaId === frecuencia.id)
           );
           const origen = origenFiltro
-            ? secuencia.find((p) => p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase())) || secuencia[0]
+            ? secuencia.find(
+                (p) =>
+                  sonMismaCiudad(p.ciudad, origenFiltro) ||
+                  p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase())
+              ) || secuencia[0]
             : secuencia[0];
           const destino = destinoFiltro
-            ? secuencia.find((p) => p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase())) ||
-              secuencia[secuencia.length - 1]
+            ? secuencia.find(
+                (p) =>
+                  sonMismaCiudad(p.ciudad, destinoFiltro) ||
+                  p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase())
+              ) || secuencia[secuencia.length - 1]
             : secuencia[secuencia.length - 1];
 
           if (!origen || !destino || origen.orden >= destino.orden) {
@@ -631,13 +652,21 @@ function BusquedaContent() {
 
     const defOrigenBase = secuencia[0]?.id || '';
     const matchOrigen = origenFiltro
-      ? secuencia.find((p) => p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase()))
+      ? secuencia.find(
+          (p) =>
+            sonMismaCiudad(p.ciudad, origenFiltro) ||
+            p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase())
+        )
       : null;
     const defOrigen = matchOrigen ? matchOrigen.id : defOrigenBase;
 
     const defDestinoBase = secuencia[secuencia.length - 1]?.id || '';
     const matchDestino = destinoFiltro
-      ? secuencia.find((p) => p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase()))
+      ? secuencia.find(
+          (p) =>
+            sonMismaCiudad(p.ciudad, destinoFiltro) ||
+            p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase())
+        )
       : null;
     const defDestino = matchDestino ? matchDestino.id : defDestinoBase;
     setSelectedOrigenId(defOrigen);
@@ -1478,7 +1507,14 @@ function BusquedaContent() {
                 <div className="flex flex-col gap-3.5">
                   {resultadosDisponibles.map((frec) => {
                     const coop = getCoop(frec.cooperativaId);
-                    const paradasFrec = paradas.filter((p) => p.frecuenciaId === frec.id);
+                    const paradasFrec = paradas
+                      .filter(
+                        (p) =>
+                          p.frecuenciaId === frec.id &&
+                          !sonMismaCiudad(p.ciudad, frec.origen) &&
+                          !sonMismaCiudad(p.ciudad, frec.destino)
+                      )
+                      .sort((a, b) => a.orden - b.orden);
                     const rutaFecha = rutas.find(
                       (r) => r.frecuenciaId === frec.id && r.fecha.split('T')[0] === fechaFiltro
                     );

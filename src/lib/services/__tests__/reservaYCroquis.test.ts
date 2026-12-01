@@ -12,8 +12,13 @@ import {
   generarCroquisSimetricoBus,
   extraerNumerosAsientoDeCroquis,
 } from '@/lib/services/croquisBusService';
+import {
+  construirSecuenciaParadas,
+  calcularTarifaProporcional,
+  sonMismaCiudad,
+} from '@/lib/services/tramosService';
 import { PLANTILLAS_POR_DEFECTO } from '@/data/plantillasPorDefecto';
-import type { BusRow } from '@/lib/types';
+import type { BusRow, FrecuenciaRow, ParadaFrecuenciaRow } from '@/lib/types';
 
 export function ejecutarPruebasReservaYCroquis(): {
   exitosas: number;
@@ -137,6 +142,47 @@ export function ejecutarPruebasReservaYCroquis(): {
       planta1.elementos.some((el) => el.tipo === 'puerta'),
     'Croquis simétrico incluye cabina de chofer y puerta delantera'
   );
+
+  // 5. Equivalencia de ciudades (Baños === Baños de Agua Santa) y tarifa completa exacta
+  assert(sonMismaCiudad('Baños', 'Baños de Agua Santa'), 'Reconoce Baños y Baños de Agua Santa como el mismo destino');
+  assert(!sonMismaCiudad('Ambato', 'Apatug'), 'Distingue ciudades diferentes como Ambato y Apatug');
+
+  const frecBanos: FrecuenciaRow = {
+    id: 'frec-banos-test',
+    cooperativaId: 'coop-banos',
+    grupoFrecuenciaId: null,
+    origen: 'Ambato',
+    destino: 'Baños',
+    hora: '06:30:00',
+    precioBase: 2.0,
+    duracion: '90',
+    tipoViaje: 'con_paradas',
+    resolucionANT: 'ANT-2026-001',
+    activa: true,
+    preciosPorTramo: null,
+  };
+  const paradasBanos: ParadaFrecuenciaRow[] = [
+    { id: 'p-1', frecuenciaId: 'frec-banos-test', ciudad: 'Ambato', orden: 1 },
+    { id: 'p-2', frecuenciaId: 'frec-banos-test', ciudad: 'Apatug', orden: 2 },
+    { id: 'p-3', frecuenciaId: 'frec-banos-test', ciudad: 'Baños de Agua Santa', orden: 3 },
+  ];
+  const secuenciaBanos = construirSecuenciaParadas(frecBanos, paradasBanos);
+  assert(secuenciaBanos.length === 3, 'No duplica destino cuando ParadaFrecuencia usa Baños de Agua Santa y Frecuencia usa Baños');
+  const tarifaCompletaBanos = calcularTarifaProporcional(
+    frecBanos,
+    secuenciaBanos[0],
+    secuenciaBanos[secuenciaBanos.length - 1],
+    secuenciaBanos
+  );
+  assert(tarifaCompletaBanos.precioCalculadoTramo === 2.0, 'Ruta completa Ambato -> Baños de Agua Santa cobra tarifa completa $2.00');
+
+  const tarifaIntermediaApatug = calcularTarifaProporcional(
+    frecBanos,
+    secuenciaBanos[0],
+    secuenciaBanos[1],
+    secuenciaBanos
+  );
+  assert(tarifaIntermediaApatug.precioCalculadoTramo === 1.0, 'Tramo intermedio Ambato -> Apatug cobra tarifa proporcional $1.00');
 
   return { exitosas, fallidas, detalles };
 }
