@@ -11,6 +11,7 @@ import type {
   ParadaFrecuenciaRow,
   CooperativaRow,
   BitacoraViajeRow,
+  PlantillaBusRow,
 } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -29,6 +30,7 @@ export default function ChoferPage() {
   const [selectedRutaId, setSelectedRutaId] = useState<string>('');
   const [frecuencias, setFrecuencias] = useState<FrecuenciaRow[]>([]);
   const [buses, setBuses] = useState<BusRow[]>([]);
+  const [plantillasBus, setPlantillasBus] = useState<PlantillaBusRow[]>([]);
   const [boletos, setBoletos] = useState<BoletoRow[]>([]);
   const [paradas, setParadas] = useState<ParadaFrecuenciaRow[]>([]);
   const [cooperativas, setCooperativas] = useState<CooperativaRow[]>([]);
@@ -132,13 +134,14 @@ export default function ChoferPage() {
           }
         }
 
-        const [rutList, frecList, busList, bolList, parList, coopList] = await Promise.all([
+        const [rutList, frecList, busList, bolList, parList, coopList, plantillasList] = await Promise.all([
           dataService.getRutas(),
           dataService.getFrecuencias(),
           dataService.getBuses(),
           dataService.getBoletos(),
           dataService.getParadas(),
           dataService.getCooperativas(),
+          dataService.getPlantillasBus(),
         ]);
 
         setRutas(rutList);
@@ -147,6 +150,7 @@ export default function ChoferPage() {
         setBoletos(bolList);
         setParadas(parList);
         setCooperativas(coopList);
+        setPlantillasBus(plantillasList);
 
         // Selección por defecto: ruta asignada al chofer o primera ruta disponible
         if (rutList.length > 0) {
@@ -1087,6 +1091,8 @@ export default function ChoferPage() {
                   Croquis del Bus #{currentBus?.numero || '1'} (Elige asiento):
                 </div>
                 <SeatSelector
+                  bus={currentBus}
+                  plantillas={plantillasBus}
                   capacidad={currentBus?.capacidad || 40}
                   asientosVIP={currentBus?.asientosVIP || 0}
                   asientosVIPNumeros={currentBus?.asientosVIPNumeros || []}

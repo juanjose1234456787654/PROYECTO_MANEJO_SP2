@@ -48,6 +48,7 @@ import type {
   ParadaFrecuenciaRow,
   ParadaRuta,
   CalculoTarifaTramo,
+  PlantillaBusRow,
 } from '@/lib/types';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -67,6 +68,7 @@ function BusquedaContent() {
   const [cooperativas, setCooperativas] = useState<CooperativaRow[]>([]);
   const [destacadasIds, setDestacadasIds] = useState<string[]>([]);
   const [buses, setBuses] = useState<BusRow[]>([]);
+  const [plantillasBus, setPlantillasBus] = useState<PlantillaBusRow[]>([]);
   const [rutas, setRutas] = useState<RutaRow[]>([]);
   const [paradas, setParadas] = useState<ParadaFrecuenciaRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -282,13 +284,14 @@ function BusquedaContent() {
     async function loadData() {
       try {
         setLoading(true);
-        const [frecData, coopData, busData, rutaData, paradasData, destIds] = await Promise.all([
+        const [frecData, coopData, busData, rutaData, paradasData, destIds, plantillasData] = await Promise.all([
           dataService.getFrecuencias(),
           dataService.getCooperativas(),
           dataService.getBuses(),
           dataService.getRutas(),
           dataService.getParadas(),
           dataService.getFrecuenciaIdsDestacadasVigentes(),
+          dataService.getPlantillasBus(),
         ]);
         setFrecuencias(frecData);
         setCooperativas(coopData);
@@ -296,6 +299,7 @@ function BusquedaContent() {
         setRutas(rutaData);
         setParadas(paradasData);
         setDestacadasIds(destIds);
+        setPlantillasBus(plantillasData);
 
         const supabase = createClient();
         const {
@@ -2020,6 +2024,8 @@ function BusquedaContent() {
                         </div>
                       )}
                       <SeatSelector
+                        bus={selectedBus}
+                        plantillas={plantillasBus}
                         capacidad={selectedBus?.capacidad || 40}
                         asientosVIP={selectedBus ? selectedBus.asientosVIP : 8}
                         asientosVIPNumeros={selectedBus?.asientosVIPNumeros ?? null}
