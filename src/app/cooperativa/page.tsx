@@ -11,6 +11,8 @@ import {
   editarDetallesAsignacionHojaRuta,
   validarDeficitGrupo,
   construirMatrizHojaRuta,
+  actualizarCeldaMatrizHojaRuta,
+  validarDescansoCicloHoja,
 } from '@/lib/services/hojasRutaService';
 import type {
   CooperativaRow,
@@ -58,6 +60,19 @@ export default function CooperativaPage() {
   const [diasCicloGrupo, setDiasCicloGrupo] = useState<number>(5);
   const [vistaHoja, setVistaHoja] = useState<'matriz' | 'tablero' | 'tabla'>('matriz');
   const [hojaGrupo, setHojaGrupo] = useState<HojaRutaGrupo | null>(null);
+  const [hojasGuardadas, setHojasGuardadas] = useState<HojaRutaGrupo[]>([]);
+  const [cargandoHojas, setCargandoHojas] = useState(false);
+  const [guardandoHoja, setGuardandoHoja] = useState(false);
+  const [hojaDirty, setHojaDirty] = useState(false);
+  const [alertasDescansoAnt, setAlertasDescansoAnt] = useState<string[]>([]);
+  const [celdaEditando, setCeldaEditando] = useState<{
+    diaFecha: string;
+    diaEtiqueta: string;
+    busId: string;
+    busNumero: number;
+    placa: string;
+    frecuenciaIdActual: string | null;
+  } | null>(null);
   const [validacionGrupo, setValidacionGrupo] = useState<ValidacionDeficitGrupo | null>(null);
   const [aprobandoHoja, setAprobandoHoja] = useState(false);
   const [syncMensaje, setSyncMensaje] = useState<string | null>(null);
@@ -228,11 +243,36 @@ export default function CooperativaPage() {
 
   useEffect(() => {
     if (!selectedCoopId) return;
-    setHojaGrupo(null);
+    let vigente = true;
     setValidacionGrupo(null);
     setSyncMensaje(null);
     setGrupoMensaje(null);
+    setHojaDirty(false);
+    setAlertasDescansoAnt([]);
     dataService.getResumenSuscripcionCooperativa(selectedCoopId).then(setResumenPlan);
+
+    async function cargarHojasGuardadas() {
+      setCargandoHojas(true);
+      const res = await dataService.getHojasRutaByCooperativa(selectedCoopId);
+      if (!vigente) return;
+      const lista = res.data ?? [];
+      setHojasGuardadas(lista);
+      if (lista.length > 0) {
+        const activa = lista[0];
+        setHojaGrupo(activa);
+        setSelectedGrupoId(activa.grupoId);
+        setFechaInicioGrupo(activa.fechaInicio);
+        setDiasCicloGrupo(activa.diasGenerados);
+      } else {
+        setHojaGrupo(null);
+      }
+      setCargandoHojas(false);
+    }
+
+    void cargarHojasGuardadas();
+    return () => {
+      vigente = false;
+    };
   }, [selectedCoopId]);
 
   const handleToggleBusGrupo = async (bus: BusRow) => {
@@ -271,8 +311,9 @@ export default function CooperativaPage() {
     }
   };
 
-  const handleGenerarHojaGrupo = () => {
+  const handleGenerarHojaGrupo = async () => {
     setSyncMensaje(null);
+    setAlertasDescansoAnt([]);
     if (!selectedGrupo) {
       setSyncMensaje('Error: Seleccione primero un Grupo de Buses.');
       return;
@@ -291,9 +332,83 @@ export default function CooperativaPage() {
 
     setValidacionGrupo(resultado.validacion);
     setHojaGrupo(resultado.hoja);
+    setHojaDirty(false);
     if (!resultado.hoja) {
       setSyncMensaje(`Error: ${resultado.validacion.mensaje}`);
+      return;
     }
+
+    const resGuardado = await dataService.guardarHojaRuta(resultado.hoja);
+    setHojasGuardadas((prev) => [
+      resultado.hoja!,
+      ...prev.filter((item) => item.id !== resultado.hoja!.id),
+    ]);
+    if (resGuardado.error) {
+      setSyncMensaje(
+        `Hoja de Ruta generada y respaldada localmente (aviso BD: ${resGuardado.error}).`
+      );
+    } else {
+      setSyncMensaje(
+        `Hoja de Ruta generada y guardada en base de datos para "${selectedGrupo.nombre}".`
+      );
+    }
+  };
+
+  const handleGuardarEdicionHoja = async () => {
+    if (!hojaGrupo || guardandoHoja) return;
+    setGuardandoHoja(true);
+    setSyncMensaje(null);
+    try {
+      const res = await dataService.guardarEdicionHojaRuta(hojaGrupo);
+      setHojasGuardadas((prev) => [
+        hojaGrupo,
+        ...prev.filter((item) => item.id !== hojaGrupo.id),
+      ]);
+      setHojaDirty(false);
+      if (res.error) {
+        setSyncMensaje(
+          `Cambios respaldados localmente (aviso BD: ${res.error}).`
+        );
+      } else {
+        setSyncMensaje('Cambios de la Hoja de Ruta guardados correctamente en base de datos.');
+      }
+    } finally {
+      setGuardandoHoja(false);
+    }
+  };
+
+  const handleAplicarEdicionCelda = (
+    accion: 'PARADA' | 'ASIGNAR_FRECUENCIA' | 'CAMBIAR_BUS',
+    opciones?: { frecuenciaId?: string; nuevoBusId?: string }
+  ) => {
+    if (!hojaGrupo || !celdaEditando) return;
+    const busesActivosGrupo =
+      busesDelGrupo.filter((b) => b.activo).length > 0
+        ? busesDelGrupo
+        : coopBuses.filter((b) => b.activo);
+
+    const frecuencia = opciones?.frecuenciaId
+      ? coopFrecuencias.find((f) => f.id === opciones.frecuenciaId)
+      : undefined;
+    const nuevoBus = opciones?.nuevoBusId
+      ? busesActivosGrupo.find((b) => b.id === opciones.nuevoBusId)
+      : undefined;
+
+    const actualizada = actualizarCeldaMatrizHojaRuta({
+      hoja: hojaGrupo,
+      diaFecha: celdaEditando.diaFecha,
+      busId: celdaEditando.busId,
+      accion,
+      frecuencia,
+      nuevoBus,
+      todosBusesGrupo: busesActivosGrupo,
+    });
+
+    setHojaGrupo(actualizada);
+    setHojaDirty(true);
+    const checkAnt = validarDescansoCicloHoja(actualizada, busesActivosGrupo);
+    setAlertasDescansoAnt(checkAnt.alertas);
+    setCeldaEditando(null);
   };
 
   const handleCambiarBusHoja = (diaFecha: string, frecuenciaId: string, nuevoBusId: string) => {
@@ -301,9 +416,17 @@ export default function CooperativaPage() {
     const busesHabilitadosCoop = coopBuses.filter((b) => b.activo);
     const nuevoBus = busesHabilitadosCoop.find((b) => b.id === nuevoBusId);
     if (!nuevoBus) return;
-    setHojaGrupo(
-      reemplazarBusEnHojaRuta(hojaGrupo, diaFecha, frecuenciaId, nuevoBus, busesHabilitadosCoop)
+    const actualizada = reemplazarBusEnHojaRuta(
+      hojaGrupo,
+      diaFecha,
+      frecuenciaId,
+      nuevoBus,
+      busesHabilitadosCoop
     );
+    setHojaGrupo(actualizada);
+    setHojaDirty(true);
+    const checkAnt = validarDescansoCicloHoja(actualizada, busesDelGrupo);
+    setAlertasDescansoAnt(checkAnt.alertas);
   };
 
   const handleEditarDetalleHoja = (
@@ -313,6 +436,7 @@ export default function CooperativaPage() {
   ) => {
     if (!hojaGrupo) return;
     setHojaGrupo(editarDetallesAsignacionHojaRuta(hojaGrupo, diaFecha, frecuenciaId, cambios));
+    setHojaDirty(true);
   };
 
   const handleAprobarHojaGrupo = async () => {
@@ -323,8 +447,13 @@ export default function CooperativaPage() {
       const res = await dataService.aprobarHojaRutaGrupo(hojaGrupo);
       if (res.data) {
         setHojaGrupo(res.data.hojaAprobada);
+        setHojaDirty(false);
+        setHojasGuardadas((prev) => [
+          res.data!.hojaAprobada,
+          ...prev.filter((item) => item.id !== res.data!.hojaAprobada.id),
+        ]);
         setSyncMensaje(
-          `Hoja de Ruta APROBADA. Se publicaron ${res.data.rutasPublicadas} ruta(s) para la venta (${res.data.rutasOmitidas} ya existían para esa fecha).`
+          `Hoja de Ruta APROBADA y guardada. Se publicaron ${res.data.rutasPublicadas} ruta(s) para la venta (${res.data.rutasOmitidas} ya existían para esa fecha).`
         );
         const frecuenciaIds = coopFrecuencias.map(({ id }) => id);
         if (frecuenciaIds.length) {
@@ -1259,9 +1388,17 @@ export default function CooperativaPage() {
                 <select
                   value={selectedGrupoId}
                   onChange={(e) => {
-                    setSelectedGrupoId(e.target.value);
-                    setHojaGrupo(null);
+                    const nuevoId = e.target.value;
+                    setSelectedGrupoId(nuevoId);
                     setValidacionGrupo(null);
+                    setHojaDirty(false);
+                    setAlertasDescansoAnt([]);
+                    const guardadaGrupo = hojasGuardadas.find((h) => h.grupoId === nuevoId) ?? null;
+                    setHojaGrupo(guardadaGrupo);
+                    if (guardadaGrupo) {
+                      setFechaInicioGrupo(guardadaGrupo.fechaInicio);
+                      setDiasCicloGrupo(guardadaGrupo.diasGenerados);
+                    }
                   }}
                   className="w-full text-sm border border-neutral-300 rounded-xl px-3 py-2 bg-white"
                 >
@@ -1317,12 +1454,55 @@ export default function CooperativaPage() {
                     disabled={aprobandoHoja}
                     className="w-full bg-success-600 hover:bg-success-700 text-white"
                   >
-                    {aprobandoHoja ? 'Aprobando...' : 'Aprobar'}
+                    {aprobandoHoja ? 'Publicando...' : 'Publicar / Aprobar'}
                   </Button>
                 )}
               </div>
             </div>
+
+            {hojasGuardadas.length > 0 && (
+              <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-neutral-600">
+                  Hojas de Ruta guardadas ({hojasGuardadas.length}):
+                </div>
+                <select
+                  value={hojaGrupo?.id || ''}
+                  onChange={(e) => {
+                    const encontrada = hojasGuardadas.find((h) => h.id === e.target.value);
+                    if (encontrada) {
+                      setHojaGrupo(encontrada);
+                      setSelectedGrupoId(encontrada.grupoId);
+                      setFechaInicioGrupo(encontrada.fechaInicio);
+                      setDiasCicloGrupo(encontrada.diasGenerados);
+                      setHojaDirty(false);
+                      setAlertasDescansoAnt([]);
+                    }
+                  }}
+                  className="text-xs font-semibold border border-neutral-300 rounded-xl px-3 py-1.5 bg-neutral-50 max-w-full"
+                >
+                  {hojasGuardadas.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.grupoNombre} · Inicio {h.fechaInicio} ({h.diasGenerados} días) [{h.estado}]
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {cargandoHojas && (
+              <div className="text-[11px] text-neutral-400">
+                Cargando hojas de ruta guardadas...
+              </div>
+            )}
           </div>
+
+          {alertasDescansoAnt.length > 0 && (
+            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-xs text-amber-950 space-y-1 print:hidden">
+              <div className="font-black">Alerta Regla ANT (Descanso mínimo de 2 días por ciclo):</div>
+              {alertasDescansoAnt.map((alerta) => (
+                <div key={alerta}>• {alerta}</div>
+              ))}
+            </div>
+          )}
 
           {syncMensaje && (
             <div
@@ -1388,6 +1568,24 @@ export default function CooperativaPage() {
                     onClick={() => setVistaHoja('tabla')}
                   >
                     Vista Tabla
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={hojaDirty ? 'primary' : 'outline'}
+                    disabled={guardandoHoja}
+                    onClick={handleGuardarEdicionHoja}
+                    className={
+                      hojaDirty
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-bold'
+                        : 'border-emerald-300 text-emerald-800 hover:bg-emerald-50 font-bold'
+                    }
+                  >
+                    {guardandoHoja
+                      ? 'Guardando...'
+                      : hojaDirty
+                      ? 'Guardar Cambios *'
+                      : 'Guardar Cambios'}
                   </Button>
                   <Button
                     type="button"
@@ -1507,14 +1705,25 @@ export default function CooperativaPage() {
                                 return (
                                   <td
                                     key={`${fila.busId}-${col.fecha}`}
-                                    className="p-2 border-r border-neutral-200 last:border-r-0 align-middle text-center bg-amber-50/40"
+                                    onClick={() =>
+                                      setCeldaEditando({
+                                        diaFecha: col.fecha,
+                                        diaEtiqueta: `Día ${col.diaNumero} (${col.diaSemana} ${col.fechaFormateada})`,
+                                        busId: fila.busId,
+                                        busNumero: fila.busNumero,
+                                        placa: fila.placa,
+                                        frecuenciaIdActual: null,
+                                      })
+                                    }
+                                    title="Haz clic para asignar un turno a este bus"
+                                    className="p-2 border-r border-neutral-200 last:border-r-0 align-middle text-center bg-amber-50/40 cursor-pointer hover:bg-amber-100/60 transition-colors"
                                   >
                                     <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 px-2 py-2.5 print:rounded-md print:py-1.5">
                                       <div className="text-[10px] font-black uppercase tracking-wider text-amber-800">
                                         PARADA / DESCANSO
                                       </div>
                                       <div className="text-[10px] text-amber-700/80 mt-0.5 print:hidden">
-                                        Descanso ANT
+                                        Clic para editar
                                       </div>
                                     </div>
                                   </td>
@@ -1524,7 +1733,18 @@ export default function CooperativaPage() {
                               return (
                                 <td
                                   key={`${fila.busId}-${col.fecha}`}
-                                  className="p-2 border-r border-neutral-200 last:border-r-0 align-top bg-brand-50/30"
+                                  onClick={() =>
+                                    setCeldaEditando({
+                                      diaFecha: col.fecha,
+                                      diaEtiqueta: `Día ${col.diaNumero} (${col.diaSemana} ${col.fechaFormateada})`,
+                                      busId: fila.busId,
+                                      busNumero: fila.busNumero,
+                                      placa: fila.placa,
+                                      frecuenciaIdActual: celda.asignacion.frecuenciaId,
+                                    })
+                                  }
+                                  title="Haz clic para cambiar frecuencia, bus o marcar parada"
+                                  className="p-2 border-r border-neutral-200 last:border-r-0 align-top bg-brand-50/30 cursor-pointer hover:bg-brand-100/50 transition-colors"
                                 >
                                   <div className="rounded-xl border border-brand-200 bg-white p-2 shadow-xs space-y-1 print:rounded-md print:p-1.5 print:shadow-none">
                                     <div className="flex items-center justify-between gap-1">
@@ -1539,6 +1759,9 @@ export default function CooperativaPage() {
                                     </div>
                                     <div className="font-bold text-neutral-900 leading-tight text-[11px]">
                                       {celda.asignacion.origen} → {celda.asignacion.destino}
+                                    </div>
+                                    <div className="text-[9px] font-semibold text-brand-700/80 print:hidden">
+                                      Editar turno
                                     </div>
                                   </div>
                                 </td>
@@ -1799,6 +2022,118 @@ export default function CooperativaPage() {
             </div>
             );
           })()}
+        </div>
+      )}
+
+      {/* Modal Editar Celda de Hoja de Ruta (Matriz Buses × Días) */}
+      {celdaEditando && hojaGrupo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 print:hidden">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black text-neutral-900">
+                  Editar Turno — Disco #{celdaEditando.busNumero}
+                </h3>
+                <p className="text-xs text-neutral-500">
+                  Placa {celdaEditando.placa} · {celdaEditando.diaEtiqueta}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCeldaEditando(null)}
+                className="text-neutral-400 hover:text-neutral-700 text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
+                  Asignar o cambiar frecuencia
+                </label>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                  {coopFrecuencias
+                    .filter((f) => f.activa)
+                    .map((frec) => {
+                      const esActual = celdaEditando.frecuenciaIdActual === frec.id;
+                      return (
+                        <button
+                          key={frec.id}
+                          type="button"
+                          onClick={() =>
+                            handleAplicarEdicionCelda('ASIGNAR_FRECUENCIA', {
+                              frecuenciaId: frec.id,
+                            })
+                          }
+                          className={`w-full text-left px-3 py-2 rounded-xl border text-xs transition-colors flex items-center justify-between ${
+                            esActual
+                              ? 'border-brand-500 bg-brand-50 text-brand-900 font-bold'
+                              : 'border-neutral-200 hover:bg-neutral-50 text-neutral-800'
+                          }`}
+                        >
+                          <span>
+                            <strong>{frec.hora}</strong> · {frec.origen} → {frec.destino}
+                          </span>
+                          {esActual && <span className="text-[10px] font-black">Actual</span>}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+
+              {celdaEditando.frecuenciaIdActual && (
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
+                    Intercambiar con otro bus del grupo
+                  </label>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        handleAplicarEdicionCelda('CAMBIAR_BUS', {
+                          nuevoBusId: e.target.value,
+                        });
+                      }
+                    }}
+                    className="w-full text-xs border border-neutral-300 rounded-xl px-3 py-2 bg-white"
+                  >
+                    <option value="">-- Seleccionar bus para intercambio --</option>
+                    {(busesDelGrupo.filter((b) => b.activo).length > 0
+                      ? busesDelGrupo.filter((b) => b.activo)
+                      : coopBuses.filter((b) => b.activo)
+                    )
+                      .filter((b) => b.id !== celdaEditando.busId)
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          Disco #{b.numero} ({b.placa})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-neutral-100 flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleAplicarEdicionCelda('PARADA')}
+                  className="w-full border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 font-bold"
+                >
+                  Marcar como PARADA / DESCANSO
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCeldaEditando(null)}
+                >
+                  Cerrar
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
