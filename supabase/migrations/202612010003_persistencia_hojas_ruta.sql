@@ -38,7 +38,29 @@ CREATE POLICY "hoja_ruta_gestion_cooperativa"
   ON public."HojaRuta"
   FOR ALL
   TO authenticated
-  USING (public.administra_cooperativa("cooperativaId"))
-  WITH CHECK (public.administra_cooperativa("cooperativaId"));
+  USING (
+    EXISTS (
+      SELECT 1
+      FROM public."Usuario" AS u
+      WHERE u."id" = auth.uid()::text
+        AND u."activo" = true
+        AND (
+          u."rol" = 'admin'
+          OR (u."rol" = 'cooperativa' AND u."cooperativaId" = "HojaRuta"."cooperativaId")
+        )
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1
+      FROM public."Usuario" AS u
+      WHERE u."id" = auth.uid()::text
+        AND u."activo" = true
+        AND (
+          u."rol" = 'admin'
+          OR (u."rol" = 'cooperativa' AND u."cooperativaId" = "HojaRuta"."cooperativaId")
+        )
+    )
+  );
 
 COMMIT;
