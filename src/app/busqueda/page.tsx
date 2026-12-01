@@ -23,6 +23,9 @@ import {
   filtrarFrecuenciasAvanzado,
   contarFiltrosActivos,
   obtenerMarcasYCarroceriasDisponibles,
+  normalizarCantidadPasajeros,
+  mostrarDuracionViaje,
+  fechaLocalActual,
   type TipoAsientoFiltro,
   type TipoViajeFiltro,
   type FiltrosBusquedaAvanzados,
@@ -38,12 +41,13 @@ import type {
   CalculoTarifaTramo,
   ResultadoValidacionCedula,
 } from '@/lib/types';
-import { Card, CardContent } from '@/components/ui/Card';
+import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SeatSelector } from '@/components/bus/SeatSelector';
 import { GaleriaFlota } from '@/components/horarios/GaleriaFlota';
-import { resolverSlugCooperativa } from '@/data/buses-galeria';
+import { IconBus } from '@/components/ui/Icons';
+import { obtenerImagenesFlotaCooperativa, resolverSlugCooperativa } from '@/data/buses-galeria';
 
 function BusquedaContent() {
   const router = useRouter();
@@ -62,11 +66,14 @@ function BusquedaContent() {
   // Estado del panel colapsable en móvil
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
-  // Estados de los 4 filtros avanzados + ruta/fecha inicializados desde searchParams
+  // Estados de los 4 filtros avanzados + ruta/fecha/pasajeros inicializados desde searchParams
   const [origenFiltro, setOrigenFiltro] = useState(() => searchParams.get('origen') || '');
   const [destinoFiltro, setDestinoFiltro] = useState(() => searchParams.get('destino') || '');
   const [fechaFiltro, setFechaFiltro] = useState(
-    () => searchParams.get('fecha') || new Date().toISOString().split('T')[0]
+    () => searchParams.get('fecha') || fechaLocalActual()
+  );
+  const [pasajerosFiltro, setPasajerosFiltro] = useState(() =>
+    normalizarCantidadPasajeros(searchParams.get('pasajeros'))
   );
   const [coopFiltro, setCoopFiltro] = useState(() => searchParams.get('cooperativa') || '');
   const [tipoAsientoFiltro, setTipoAsientoFiltro] = useState<TipoAsientoFiltro>(
@@ -81,7 +88,8 @@ function BusquedaContent() {
   useEffect(() => {
     const qOrigen = searchParams.get('origen') || '';
     const qDestino = searchParams.get('destino') || '';
-    const qFecha = searchParams.get('fecha') || new Date().toISOString().split('T')[0];
+    const qFecha = searchParams.get('fecha') || fechaLocalActual();
+    const qPasajeros = normalizarCantidadPasajeros(searchParams.get('pasajeros'));
     const qCoop = searchParams.get('cooperativa') || '';
     const qAsiento = (searchParams.get('tipoAsiento') as TipoAsientoFiltro) || 'todos';
     const qChasis = searchParams.get('chasisCarroceria') || '';
@@ -90,6 +98,7 @@ function BusquedaContent() {
     setOrigenFiltro(qOrigen);
     setDestinoFiltro(qDestino);
     setFechaFiltro(qFecha);
+    setPasajerosFiltro(qPasajeros);
     setCoopFiltro(qCoop);
     setTipoAsientoFiltro(qAsiento);
     setChasisFiltro(qChasis);
@@ -98,8 +107,13 @@ function BusquedaContent() {
 
   // Actualización de searchParams en la URL sin recargar la página (useRouter + usePathname)
   const sincronizarFiltrosConUrl = useCallback(
-    (nuevosFiltros: FiltrosBusquedaAvanzados) => {
+    (nuevosFiltros: FiltrosBusquedaAvanzados, nuevaCantidadPasajeros?: number) => {
       const params = new URLSearchParams();
+      const modoActual = searchParams.get('modo');
+      if (modoActual) {
+        params.set('modo', modoActual);
+      }
+      params.set('pasajeros', String(nuevaCantidadPasajeros ?? pasajerosFiltro));
 
       if (nuevosFiltros.cooperativaId && nuevosFiltros.cooperativaId.trim() !== '') {
         params.set('cooperativa', nuevosFiltros.cooperativaId.trim());
@@ -127,7 +141,7 @@ function BusquedaContent() {
       const targetUrl = queryString ? `${pathname}?${queryString}` : pathname;
       router.replace(targetUrl, { scroll: false });
     },
-    [pathname, router]
+    [pathname, router, pasajerosFiltro, searchParams]
   );
 
   // Manejadores reactivos individuales con actualización de URL
@@ -222,6 +236,23 @@ function BusquedaContent() {
     });
   };
 
+  const handlePasajerosChange = (val: number) => {
+    const cantidad = normalizarCantidadPasajeros(val);
+    setPasajerosFiltro(cantidad);
+    sincronizarFiltrosConUrl(
+      {
+        cooperativaId: coopFiltro,
+        tipoAsiento: tipoAsientoFiltro,
+        chasisCarroceria: chasisFiltro,
+        tipoViaje: tipoViajeFiltro,
+        origen: origenFiltro,
+        destino: destinoFiltro,
+        fecha: fechaFiltro,
+      },
+      cantidad
+    );
+  };
+
   // Botón "Limpiar filtros": resetea todos los estados y limpia los searchParams de la URL
   const handleLimpiarFiltros = () => {
     setOrigenFiltro('');
@@ -230,7 +261,9 @@ function BusquedaContent() {
     setTipoAsientoFiltro('todos');
     setChasisFiltro('');
     setTipoViajeFiltro('todos');
-    router.replace(pathname, { scroll: false });
+    setPasajerosFiltro(1);
+    const modoActual = searchParams.get('modo');
+    router.replace(modoActual ? `${pathname}?modo=${modoActual}` : pathname, { scroll: false });
   };
 
   // Carga inicial del catálogo desde dataService
@@ -363,6 +396,86 @@ function BusquedaContent() {
     tipoViajeFiltro,
     destacadasIds,
   ]);
+
+  const [disponibilidadPorFrecuencia, setDisponibilidadPorFrecuencia] = useState<Record<string, number>>({});
+  const [loadingDisponibilidad, setLoadingDisponibilidad] = useState(false);
+  const [frecuenciaExpandida, setFrecuenciaExpandida] = useState<string | null>(null);
+
+  // Calcula disponibilidad real de asientos por frecuencia y tramo para la fecha y pasajeros seleccionados (ECU-4)
+  useEffect(() => {
+    let cancelado = false;
+    async function cargarDisponibilidad() {
+      if (filteredFrecuencias.length === 0) {
+        setDisponibilidadPorFrecuencia({});
+        setLoadingDisponibilidad(false);
+        return;
+      }
+      setLoadingDisponibilidad(true);
+
+      const resultados = await Promise.all(
+        filteredFrecuencias.map(async (frecuencia) => {
+          const ruta = rutas.find(
+            (item) =>
+              item.frecuenciaId === frecuencia.id &&
+              item.fecha.split('T')[0] === fechaFiltro
+          );
+          const bus =
+            (ruta?.busId ? buses.find((item) => item.id === ruta.busId && item.activo) : undefined) ||
+            buses.find((item) => item.cooperativaId === frecuencia.cooperativaId && item.activo) ||
+            buses[0];
+
+          const capacidad = bus?.capacidad || 40;
+          if (!ruta) {
+            return { id: frecuencia.id, disponibles: capacidad };
+          }
+
+          const secuencia = construirSecuenciaParadas(
+            frecuencia,
+            paradas.filter((p) => p.frecuenciaId === frecuencia.id)
+          );
+          const origen = origenFiltro
+            ? secuencia.find((p) => p.ciudad.toLowerCase().includes(origenFiltro.toLowerCase())) || secuencia[0]
+            : secuencia[0];
+          const destino = destinoFiltro
+            ? secuencia.find((p) => p.ciudad.toLowerCase().includes(destinoFiltro.toLowerCase())) ||
+              secuencia[secuencia.length - 1]
+            : secuencia[secuencia.length - 1];
+
+          if (!origen || !destino || origen.orden >= destino.orden) {
+            return { id: frecuencia.id, disponibles: capacidad };
+          }
+
+          const res = await dataService.fetchAsientosOcupadosEnTramo(ruta.id, origen.id, destino.id);
+          if (res.error) {
+            return { id: frecuencia.id, disponibles: capacidad };
+          }
+          const ocupados = new Set(
+            (res.data ?? []).filter((numero) => numero >= 1 && numero <= capacidad)
+          );
+          return { id: frecuencia.id, disponibles: Math.max(0, capacidad - ocupados.size) };
+        })
+      );
+
+      if (!cancelado) {
+        setDisponibilidadPorFrecuencia(
+          Object.fromEntries(resultados.map((item) => [item.id, item.disponibles]))
+        );
+        setLoadingDisponibilidad(false);
+      }
+    }
+    void cargarDisponibilidad();
+    return () => {
+      cancelado = true;
+    };
+  }, [filteredFrecuencias, rutas, buses, paradas, fechaFiltro, origenFiltro, destinoFiltro]);
+
+  const resultadosDisponibles = useMemo(() => {
+    return filteredFrecuencias.filter((frecuencia) => {
+      const disponibles = disponibilidadPorFrecuencia[frecuencia.id];
+      if (disponibles === undefined) return true;
+      return disponibles >= pasajerosFiltro;
+    });
+  }, [filteredFrecuencias, disponibilidadPorFrecuencia, pasajerosFiltro]);
 
   const getCoop = (id: string) => cooperativas.find((c) => c.id === id);
 
@@ -956,8 +1069,28 @@ function BusquedaContent() {
                 value={fechaFiltro}
                 onChange={(e) => handleFechaChange(e.target.value)}
                 className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="filtro-pasajeros"
+                className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1"
               >
-              </input>
+                Pasajeros (1 a 6)
+              </label>
+              <select
+                id="filtro-pasajeros"
+                value={pasajerosFiltro}
+                onChange={(e) => handlePasajerosChange(Number(e.target.value))}
+                className="w-full text-xs sm:text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-neutral-50 focus:bg-white focus:ring-2 focus:ring-brand-500 font-medium"
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <option key={`pas-${n}`} value={n}>
+                    {n} pasajero{n === 1 ? '' : 's'}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -1215,24 +1348,33 @@ function BusquedaContent() {
                   Itinerarios y Horarios Disponibles
                 </span>
                 <span className="text-xs font-semibold text-neutral-600 bg-neutral-100 px-2.5 py-1 rounded-full border border-neutral-200">
-                  {filteredFrecuencias.length} de {frecuencias.length} frecuencia{frecuencias.length === 1 ? '' : 's'}
+                  {loadingDisponibilidad
+                    ? 'Comprobando asientos…'
+                    : `${resultadosDisponibles.length} de ${frecuencias.length} frecuencia${frecuencias.length === 1 ? '' : 's'}`}
                 </span>
               </div>
 
-              {filteredFrecuencias.length === 0 ? (
+              {loadingDisponibilidad ? (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-neutral-200 bg-white py-10 text-center text-sm text-neutral-600"
+                >
+                  Verificando rutas programadas y asientos disponibles para {pasajerosFiltro} pasajero{pasajerosFiltro === 1 ? '' : 's'}…
+                </div>
+              ) : resultadosDisponibles.length === 0 ? (
                 /* ======================================================== */
                 /* ESTADO VACÍO ("Sin resultados para este filtro") */
                 /* ======================================================== */
                 <div className="bg-white p-12 text-center rounded-2xl border-2 border-dashed border-neutral-300 space-y-4">
                   <div className="w-16 h-16 bg-brand-50 text-brand-600 rounded-full flex items-center justify-center mx-auto text-3xl">
-
+                    <IconBus size={28} />
                   </div>
                   <div>
                     <h3 className="text-xl font-black text-neutral-900">
                       Sin resultados para este filtro
                     </h3>
                     <p className="text-sm text-neutral-500 max-w-md mx-auto mt-1">
-                      No se encontraron itinerarios que coincidan con la combinación de filtros seleccionada. Intenta ajustar la cooperativa, el tipo de asiento, el chasis o el tipo de viaje.
+                      No se encontraron itinerarios con {pasajerosFiltro} asiento{pasajerosFiltro === 1 ? '' : 's'} disponible{pasajerosFiltro === 1 ? '' : 's'} que coincidan con los filtros seleccionados. Intenta ajustar la cooperativa, el número de pasajeros, el tipo de asiento o el tipo de viaje.
                     </p>
                   </div>
                   <div className="pt-2">
@@ -1247,137 +1389,258 @@ function BusquedaContent() {
                   </div>
                 </div>
               ) : (
-                /* Cuadrícula de Tarjetas de Frecuencias */
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {filteredFrecuencias.map((frec) => {
+                /* Franjas horizontales de frecuencias con detalles desplegables (ECU-4 + RFC-005) */
+                <div className="flex flex-col gap-4">
+                  {resultadosDisponibles.map((frec) => {
                     const coop = getCoop(frec.cooperativaId);
                     const paradasFrec = paradas.filter((p) => p.frecuenciaId === frec.id);
+                    const rutaFecha = rutas.find(
+                      (r) => r.frecuenciaId === frec.id && r.fecha.split('T')[0] === fechaFiltro
+                    );
                     const busAsociado =
-                      buses.find((b) => b.cooperativaId === frec.cooperativaId) || buses[0];
+                      (rutaFecha?.busId
+                        ? buses.find((b) => b.id === rutaFecha.busId && b.activo)
+                        : undefined) ||
+                      buses.find((b) => b.cooperativaId === frec.cooperativaId && b.activo) ||
+                      buses[0];
+                    const fotoBus =
+                      busAsociado?.fotoUrl || obtenerImagenesFlotaCooperativa(coop)[0]?.src || null;
                     const esDestacada = destacadasIds.includes(frec.id);
+                    const expandida = frecuenciaExpandida === frec.id;
+                    const esDirecto =
+                      !(frec.tipoViaje || '').toLowerCase().includes('parada') && paradasFrec.length === 0;
+                    const asientosLibres =
+                      disponibilidadPorFrecuencia[frec.id] ?? busAsociado?.capacidad ?? 40;
 
                     return (
                       <Card
                         key={frec.id}
-                        className={`hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between rounded-2xl ${
+                        className={`overflow-hidden rounded-2xl shadow-card transition hover:shadow-float ${
                           esDestacada
                             ? 'border-2 border-amber-400 ring-2 ring-amber-200/60'
-                            : 'border border-neutral-200'
+                            : 'border border-neutral-200 hover:border-brand-200'
                         }`}
                       >
-                        <div>
-                          {/* Cabecera de la Tarjeta */}
-                          <div className="bg-brand-900 p-4 text-white">
-                            <div className="flex items-center justify-between text-xs text-brand-200 mb-1">
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold">{coop?.nombre || 'Cooperativa'}</span>
+                        <div className="grid grid-cols-1 gap-px bg-neutral-100 lg:grid-cols-2 2xl:grid-cols-[minmax(180px,0.85fr)_minmax(330px,1.8fr)_minmax(150px,0.85fr)_minmax(175px,1fr)]">
+                          <div className="flex min-w-0 items-center gap-3 border-b border-neutral-100 bg-neutral-50 p-4 lg:flex-col lg:items-start lg:justify-center lg:border-b-0 lg:border-r">
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-brand-700 shadow-sm ring-1 ring-neutral-200">
+                              <IconBus size={25} />
+                            </div>
+                            <div className="w-full min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p
+                                  className="line-clamp-2 break-words text-sm font-extrabold leading-snug text-neutral-950"
+                                  title={coop?.nombre || 'Cooperativa'}
+                                >
+                                  {coop?.nombre || 'Cooperativa'}
+                                </p>
                                 {esDestacada && (
                                   <span className="bg-amber-400 text-amber-950 font-black px-2 py-0.5 rounded-full text-[10px]">
                                     ★ Destacada
                                   </span>
                                 )}
                               </div>
-                              <span className="font-mono bg-brand-800/80 px-2 py-0.5 rounded text-[10px]">
-                                {frec.resolucionANT || 'ANT-CERT'}
+                              <p className="mt-1 text-xs font-semibold text-neutral-600">
+                                Bus #{busAsociado?.numero || '—'} · {busAsociado?.placa || 'Unidad ANT'}
+                              </p>
+                              <span className="mt-2 inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-neutral-600 ring-1 ring-neutral-200">
+                                {frec.resolucionANT || 'Ruta autorizada'}
                               </span>
-                            </div>
-                            <div className="flex items-center justify-between mt-2">
-                              <div className="text-lg font-black">{frec.origen}</div>
-                              <div className="text-xs text-brand-300 px-2 flex items-center">
-                                <span className="h-px w-5 bg-brand-400 mr-1" />
-                                <span>{frec.duracion || 'En ruta'}</span>
-                                <span className="h-px w-5 bg-brand-400 ml-1" />
-                              </div>
-                              <div className="text-lg font-black">{frec.destino}</div>
                             </div>
                           </div>
 
-                          <CardContent className="pt-4 space-y-3">
-                            <div className="flex items-center justify-between text-sm">
-                              <span className="text-neutral-500">Hora de salida:</span>
-                              <span className="font-bold text-neutral-900 text-base">{frec.hora}</span>
-                            </div>
-
-                            <div className="flex items-center justify-between text-sm">
-                              <span className="text-neutral-500">Modalidad de Viaje:</span>
+                          <div className="flex min-w-0 flex-col justify-center gap-4 bg-white p-4 sm:p-5">
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-neutral-600">
+                              <span>{fechaFiltro}</span>
+                              <span aria-hidden="true" className="text-neutral-300">•</span>
+                              <span>
+                                {pasajerosFiltro} pasajero{pasajerosFiltro === 1 ? '' : 's'}
+                              </span>
                               <span
-                                className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${(frec.tipoViaje || '').toLowerCase().includes('directo')
-                                  ? 'bg-success-100 text-success-800'
-                                  : 'bg-neutral-100 text-neutral-800'
-                                  }`}
+                                className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                                  esDirecto
+                                    ? 'bg-success-50 text-success-800'
+                                    : 'bg-neutral-100 text-neutral-700'
+                                }`}
                               >
-                                {frec.tipoViaje || (paradasFrec.length > 0 ? 'Con paradas' : 'Directo')}
+                                {esDirecto
+                                  ? 'Directo'
+                                  : `${paradasFrec.length} parada${paradasFrec.length === 1 ? '' : 's'}`}
                               </span>
                             </div>
+                            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(82px,0.7fr)_minmax(0,1fr)] items-center gap-2 sm:gap-4">
+                              <div className="min-w-0">
+                                <p className="text-xl font-black leading-tight text-neutral-950 sm:text-2xl">
+                                  {frec.hora}
+                                </p>
+                                <p
+                                  className="mt-1 truncate text-sm font-bold text-neutral-800"
+                                  title={frec.origen}
+                                >
+                                  {frec.origen}
+                                </p>
+                                <p className="text-[11px] text-neutral-500">Salida</p>
+                              </div>
+                              <div className="flex flex-col items-center gap-1 text-center">
+                                <span className="text-[10px] font-semibold text-neutral-600">
+                                  {mostrarDuracionViaje(frec.duracion)}
+                                </span>
+                                <div className="relative flex w-full items-center">
+                                  <span className="h-2 w-2 rounded-full border-2 border-brand-600 bg-white" />
+                                  <span className="h-px flex-1 bg-neutral-300" />
+                                  <IconBus size={17} className="shrink-0 text-brand-700" />
+                                  <span className="h-px flex-1 bg-neutral-300" />
+                                  <span className="h-2 w-2 rounded-full bg-brand-600" />
+                                </div>
+                                <span className="text-[10px] text-neutral-500">
+                                  {esDirecto ? 'Sin escalas' : 'Con escalas'}
+                                </span>
+                              </div>
+                              <div className="min-w-0 text-right">
+                                <p
+                                  className="truncate text-lg font-black leading-tight text-neutral-950 sm:text-xl"
+                                  title={frec.destino}
+                                >
+                                  {frec.destino}
+                                </p>
+                                <p className="mt-1 text-[11px] text-neutral-500">Destino</p>
+                              </div>
+                            </div>
+                            {paradasFrec.length > 0 && (
+                              <p
+                                className="truncate border-t border-neutral-100 pt-2 text-[11px] text-neutral-500"
+                                title={`Paradas intermedias: ${paradasFrec.map((parada) => parada.ciudad).join(' · ')}`}
+                              >
+                                <span className="font-bold text-neutral-600">Paradas:</span>{' '}
+                                {paradasFrec.map((parada) => parada.ciudad).join(' · ')}
+                              </p>
+                            )}
+                          </div>
 
-                            {/* Detalles del Bus Asociado (Chasis, Carrocería, Asientos VIP) */}
-                            {busAsociado && (
-                              <div className="bg-neutral-50 p-2.5 rounded-xl border border-neutral-200 text-xs space-y-1">
-                                <div className="flex items-center justify-between font-medium text-neutral-700">
-                                  <span>Bus / Chasis:</span>
-                                  <span className="font-bold text-neutral-900">
-                                    {busAsociado.marca || busAsociado.chasis || 'Unidad Autorizada'}
+                          <div className="flex flex-row items-center justify-between gap-3 border-t border-neutral-100 bg-white px-4 py-3 lg:flex-col lg:items-start lg:justify-center lg:border-l lg:border-t-0 lg:px-5">
+                            <div>
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                                Tarifa base · ruta completa
+                              </p>
+                              <p className="text-3xl font-black tracking-tight text-neutral-950">
+                                ${frec.precioBase.toFixed(2)}
+                              </p>
+                            </div>
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-50 px-3 py-1.5 text-xs font-bold text-success-800">
+                              <span className="h-1.5 w-1.5 rounded-full bg-success-600" />
+                              {asientosLibres} disponibles
+                            </span>
+                          </div>
+
+                          <div className="flex flex-row gap-2 border-t border-neutral-100 bg-neutral-50 p-3 lg:flex-col lg:justify-center lg:border-l lg:border-t-0 lg:p-4">
+                            <Button
+                              type="button"
+                              variant="primary"
+                              className="min-h-11 flex-1 rounded-xl font-extrabold shadow-sm"
+                              onClick={() => handleOpenBooking(frec)}
+                            >
+                              {esTaquilla ? 'Emitir en taquilla' : 'Seleccionar asientos'}
+                            </Button>
+                            <button
+                              type="button"
+                              aria-expanded={expandida}
+                              aria-controls={`detalles-bus-${frec.id}`}
+                              onClick={() =>
+                                setFrecuenciaExpandida((actual) => (actual === frec.id ? null : frec.id))
+                              }
+                              className="min-h-10 rounded-xl px-3 text-xs font-bold text-brand-800 transition hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+                            >
+                              {expandida ? 'Ver menos' : 'Ver más · Detalles del bus'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {expandida && (
+                          <div
+                            id={`detalles-bus-${frec.id}`}
+                            className="grid gap-5 border-t border-neutral-200 bg-white p-4 sm:p-6 md:grid-cols-[minmax(220px,0.9fr)_minmax(0,1.6fr)]"
+                          >
+                            <div className="overflow-hidden rounded-2xl bg-neutral-100">
+                              {fotoBus ? (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={fotoBus}
+                                  alt={`Bus de ${coop?.nombre || 'la cooperativa'}${busAsociado?.placa ? `, placa ${busAsociado.placa}` : ''}`}
+                                  className="h-48 w-full object-cover sm:h-56"
+                                />
+                              ) : (
+                                <div className="flex h-48 flex-col items-center justify-center gap-2 text-neutral-500 sm:h-56">
+                                  <IconBus size={42} />
+                                  <span className="text-xs font-semibold">Foto del bus no disponible</span>
+                                </div>
+                              )}
+                            </div>
+                            <div className="space-y-4">
+                              <div>
+                                <h3 className="text-base font-extrabold text-neutral-950">
+                                  Detalles de la unidad
+                                </h3>
+                                <p className="mt-1 text-xs text-neutral-600">
+                                  {coop?.nombre || 'Cooperativa'} · Bus #{busAsociado?.numero || '—'} ·{' '}
+                                  {busAsociado?.placa || 'Unidad autorizada'}
+                                </p>
+                              </div>
+                              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                {[
+                                  ['Chasis', busAsociado?.chasis || busAsociado?.marca || 'No registrado'],
+                                  ['Carrocería', busAsociado?.carroceria || 'No registrada'],
+                                  ['Capacidad', `${busAsociado?.capacidad ?? '—'} asientos`],
+                                  ['Asientos VIP', String(busAsociado?.asientosVIP ?? 0)],
+                                ].map(([label, value]) => (
+                                  <div key={label} className="rounded-xl bg-neutral-50 p-3 ring-1 ring-neutral-100">
+                                    <dt className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                                      {label}
+                                    </dt>
+                                    <dd className="mt-1 text-xs font-bold text-neutral-900">{value}</dd>
+                                  </div>
+                                ))}
+                              </dl>
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                                  Recorrido y paradas intermedias
+                                </p>
+                                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-neutral-700">
+                                  <span className="rounded-full bg-brand-50 px-3 py-1.5 text-brand-800">
+                                    {frec.origen}
+                                  </span>
+                                  {paradasFrec.map((parada) => (
+                                    <React.Fragment key={parada.id}>
+                                      <span aria-hidden="true" className="text-neutral-400">
+                                        →
+                                      </span>
+                                      <span className="rounded-full bg-neutral-100 px-3 py-1.5">
+                                        {parada.ciudad}
+                                      </span>
+                                    </React.Fragment>
+                                  ))}
+                                  <span aria-hidden="true" className="text-neutral-400">
+                                    →
+                                  </span>
+                                  <span className="rounded-full bg-brand-50 px-3 py-1.5 text-brand-800">
+                                    {frec.destino}
                                   </span>
                                 </div>
-                                <div className="flex items-center justify-between text-[11px] text-neutral-500">
-                                  <span>Carrocería:</span>
-                                  <span>{busAsociado.carroceria || 'Estándar ANT'}</span>
-                                </div>
-                                <div className="flex items-center justify-between text-[11px] pt-0.5">
-                                  <span>Servicio VIP:</span>
-                                  {(busAsociado.asientosVIP ?? 0) > 0 ? (
-                                    <span className="font-bold text-accent-700 bg-accent-100 px-1.5 py-0.2 rounded">
-                                      ★ {busAsociado.asientosVIP} asientos VIP
-                                    </span>
-                                  ) : (
-                                    <span className="text-neutral-500">Solo Normal</span>
-                                  )}
-                                </div>
                               </div>
-                            )}
-
-                            {/* Escalas intermedias registradas */}
-                            {paradasFrec.length > 0 && (
-                              <div className="bg-brand-50/70 p-2.5 rounded-xl border border-brand-100 text-xs">
-                                <span className="font-bold text-brand-900 block mb-1">
-                                  {paradasFrec.length} Parada(s) Intermedia(s):
+                              <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-3 text-xs text-neutral-600">
+                                <span>
+                                  Resolución ANT:{' '}
+                                  <strong className="text-neutral-900">
+                                    {frec.resolucionANT || 'No registrada'}
+                                  </strong>
                                 </span>
-                                <div className="flex flex-wrap gap-1">
-                                  {paradasFrec.map((p) => (
-                                    <span
-                                      key={p.id}
-                                      className="bg-white text-brand-800 text-[10px] font-semibold px-2 py-0.5 rounded border border-brand-200"
-                                    >
-                                      #{p.orden} {p.ciudad}
-                                    </span>
-                                  ))}
-                                </div>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  Descuentos legales ANT del 50% disponibles para pasajeros que califican.
+                                </span>
                               </div>
-                            )}
-
-                            <div className="flex items-center justify-between text-sm border-t border-neutral-100 pt-2">
-                              <span className="text-neutral-500">Tarifa Ruta Completa:</span>
-                              <span className="font-extrabold text-brand-600 text-lg">
-                                ${frec.precioBase.toFixed(2)}
-                              </span>
                             </div>
-                            <div className="flex items-center justify-between text-xs text-accent-700 bg-accent-50 px-2 py-1.5 rounded-lg border border-accent-200">
-                              <span>Tarifas por tramos y 50% de descuento ANT disponibles</span>
-                            </div>
-                          </CardContent>
-                        </div>
-
-                        <div className="p-4 bg-neutral-50 border-t border-neutral-100">
-                          <Button
-                            variant="primary"
-                            className="w-full font-bold shadow-sm"
-                            onClick={() => handleOpenBooking(frec)}
-                          >
-                            {authUserId
-                              ? 'Seleccionar Tramo y Comprar Boleto'
-                              : 'Consultar Tramos, Tarifas y Asientos'}
-                          </Button>
-                        </div>
+                          </div>
+                        )}
                       </Card>
                     );
                   })}
