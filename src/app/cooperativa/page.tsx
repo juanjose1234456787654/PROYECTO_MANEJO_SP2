@@ -431,132 +431,132 @@ export default function CooperativaPage() {
   if (errorAcceso) return <p role="alert" className="text-danger-800">{errorAcceso}</p>;
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
       {/* Encabezado */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-neutral-200 pb-6">
+      <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-4 border-b border-neutral-200/80 pb-4">
         <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-3xl font-black text-neutral-900 tracking-tight">
-              Gestión Operativa de Cooperativa
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 tracking-tight">
+              Panel de Cooperativa
             </h1>
-            <Badge variant="cooperativa">COOPERATIVA</Badge>
+            <Badge variant="cooperativa">Cooperativa</Badge>
           </div>
-          <p className="text-sm text-neutral-600 mt-1">
-            Administración centralizada de flota de buses, frecuencias ANT, hojas de ruta y choferes asignados.
+          <p className="text-xs sm:text-sm text-neutral-500 mt-1">
+            Gestión de grupos, flota de buses, frecuencias ANT, hojas de ruta y perfil operativo.
           </p>
         </div>
 
         {/* Selector de Cooperativa */}
-        <div className="flex items-center gap-3">
-          <label className="text-xs font-bold text-neutral-600 uppercase">Cooperativa:</label>
+        <div className="flex items-center gap-2.5">
+          <label className="text-xs font-medium text-neutral-500">Cooperativa:</label>
           {accesoGlobal ? (
-          <select
-            value={selectedCoopId}
-            onChange={(e) => setSelectedCoopId(e.target.value)}
-            className="text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-white font-semibold text-brand-900 focus:ring-2 focus:ring-brand-500"
-          >
-            {cooperativas.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre}
-              </option>
-            ))}
-          </select>
+            <select
+              value={selectedCoopId}
+              onChange={(e) => setSelectedCoopId(e.target.value)}
+              className="text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-white font-semibold text-neutral-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+            >
+              {cooperativas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
           ) : (
-            <span className="font-semibold text-brand-900">{currentCoop?.nombre}</span>
+            <span className="text-sm font-semibold text-neutral-900">{currentCoop?.nombre}</span>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-neutral-200 flex items-center justify-between">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white p-4 rounded-2xl border border-neutral-200/90 flex items-center justify-between">
           <div>
-            <div className="text-xs font-bold uppercase text-neutral-500">Flota Registrada</div>
-            <div className="text-2xl font-black text-neutral-900 mt-1">{coopBuses.length} Unidades</div>
+            <div className="text-xs font-medium text-neutral-500">Flota registrada</div>
+            <div className="text-xl sm:text-2xl font-extrabold text-neutral-900 mt-0.5">{coopBuses.length}</div>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center font-bold">
-            <IconBus size={22} />
+          <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center">
+            <IconBus size={19} />
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-neutral-200 flex items-center justify-between">
+        <div className="bg-white p-4 rounded-2xl border border-neutral-200/90 flex items-center justify-between">
           <div>
-            <div className="text-xs font-bold uppercase text-neutral-500">Frecuencias Activas</div>
-            <div className="text-2xl font-black text-success-600 mt-1">{coopFrecuencias.length} Rutas</div>
+            <div className="text-xs font-medium text-neutral-500">Frecuencias</div>
+            <div className="text-xl sm:text-2xl font-extrabold text-neutral-900 mt-0.5">{coopFrecuencias.length}</div>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-success-50 text-success-600 flex items-center justify-center font-bold">
-            <IconMapPin size={22} />
+          <div className="w-10 h-10 rounded-xl bg-success-50 text-success-700 flex items-center justify-center">
+            <IconMapPin size={19} />
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-neutral-200 flex items-center justify-between">
+        <div className="bg-white p-4 rounded-2xl border border-neutral-200/90 flex items-center justify-between">
           <div>
-            <div className="text-xs font-bold uppercase text-neutral-500">Viajes Programados</div>
-            <div className="text-2xl font-black text-brand-600 mt-1">{coopRutas.length} Despachos</div>
+            <div className="text-xs font-medium text-neutral-500">Viajes programados</div>
+            <div className="text-xl sm:text-2xl font-extrabold text-neutral-900 mt-0.5">{coopRutas.length}</div>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center font-bold">
-            <IconClock size={22} />
+          <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center">
+            <IconClock size={19} />
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-neutral-200 flex items-center justify-between">
+        <div className="bg-white p-4 rounded-2xl border border-neutral-200/90 flex items-center justify-between">
           <div>
-            <div className="text-xs font-bold uppercase text-neutral-500">Choferes en Plantilla</div>
-            <div className="text-2xl font-black text-accent-600 mt-1">{choferes.length} Choferes</div>
+            <div className="text-xs font-medium text-neutral-500">Choferes</div>
+            <div className="text-xl sm:text-2xl font-extrabold text-neutral-900 mt-0.5">{choferes.length}</div>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-accent-50 text-accent-600 flex items-center justify-center font-bold">
-            <IconUsers size={22} />
+          <div className="w-10 h-10 rounded-xl bg-accent-50 text-accent-700 flex items-center justify-center">
+            <IconUsers size={19} />
           </div>
         </div>
       </div>
 
       {/* Selector de Pestañas */}
-      <div className="flex flex-wrap gap-2 border-b border-neutral-200">
+      <div className="flex flex-wrap gap-1.5 rounded-xl bg-neutral-100 p-1 border border-neutral-200/80 w-fit max-w-full overflow-x-auto">
         <button
           onClick={() => setActiveTab('grupos')}
-          className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition-all whitespace-nowrap ${
             activeTab === 'grupos'
-              ? 'border-brand-600 text-brand-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-800'
+              ? 'bg-white text-neutral-900 shadow-xs'
+              : 'text-neutral-600 hover:text-neutral-900'
           }`}
         >
-          Grupos de Buses ({grupos.length})
+          Grupos ({grupos.length})
         </button>
         <button
           onClick={() => setActiveTab('buses')}
-          className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition-all whitespace-nowrap ${
             activeTab === 'buses'
-              ? 'border-brand-600 text-brand-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-800'
+              ? 'bg-white text-neutral-900 shadow-xs'
+              : 'text-neutral-600 hover:text-neutral-900'
           }`}
         >
-          Flota de Buses ({coopBuses.length})
+          Flota ({coopBuses.length})
         </button>
         <button
           onClick={() => setActiveTab('frecuencias')}
-          className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition-all whitespace-nowrap ${
             activeTab === 'frecuencias'
-              ? 'border-brand-600 text-brand-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-800'
+              ? 'bg-white text-neutral-900 shadow-xs'
+              : 'text-neutral-600 hover:text-neutral-900'
           }`}
         >
           Frecuencias ({coopFrecuencias.length})
         </button>
         <button
           onClick={() => setActiveTab('rutas')}
-          className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition-all whitespace-nowrap ${
             activeTab === 'rutas'
-              ? 'border-brand-600 text-brand-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-800'
+              ? 'bg-white text-neutral-900 shadow-xs'
+              : 'text-neutral-600 hover:text-neutral-900'
           }`}
         >
-          Viajes Programados ({coopRutas.length})
+          Viajes ({coopRutas.length})
         </button>
         <button
           onClick={() => setActiveTab('hojas_ruta')}
-          className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition-all whitespace-nowrap ${
             activeTab === 'hojas_ruta'
-              ? 'border-brand-600 text-brand-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-800'
+              ? 'bg-white text-neutral-900 shadow-xs'
+              : 'text-neutral-600 hover:text-neutral-900'
           }`}
         >
           Hojas de Ruta
@@ -564,10 +564,10 @@ export default function CooperativaPage() {
         <button
           type="button"
           onClick={() => setActiveTab('perfil')}
-          className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition-all whitespace-nowrap ${
             activeTab === 'perfil'
-              ? 'border-brand-600 text-brand-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-800'
+              ? 'bg-white text-neutral-900 shadow-xs'
+              : 'text-neutral-600 hover:text-neutral-900'
           }`}
         >
           Perfil

@@ -339,6 +339,8 @@ export default function HomePage() {
   const [activeTestimonial, setActiveTestimonial] = useState(0);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [cuencaModalOpen, setCuencaModalOpen] = useState(false);
+  const [destinoTab, setDestinoTab] = useState<'banos' | 'cuenca'>('banos');
+  const [mostrarTodasRutas, setMostrarTodasRutas] = useState(false);
 
   useEffect(() => {
     async function loadStats() {
@@ -462,89 +464,65 @@ export default function HomePage() {
   const currentSlide = HERO_SLIDES[activeSlide];
 
   return (
-    <div className="space-y-16 pb-8">
+    <div className="space-y-12 pb-8">
       {/* Toast sobrio de confirmación */}
       {toastMsg && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-24 right-5 z-50 max-w-md bg-neutral-900 text-white px-5 py-3.5 rounded-xl shadow-float border-l-4 border-brand-600 text-xs sm:text-sm font-medium flex items-center gap-3"
+          className="fixed top-20 right-5 z-50 max-w-md bg-neutral-900 text-white px-5 py-3.5 rounded-xl shadow-float border-l-4 border-brand-600 text-xs sm:text-sm font-medium flex items-center gap-3"
         >
           <IconCheckCircle size={18} className="text-success-400 shrink-0" />
           <span>{toastMsg}</span>
         </div>
       )}
-      <section className="space-y-5">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pt-1 border-b border-neutral-200 pb-4">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-brand-700">
-              Sistema Oficial de Boletería Interprovincial
-            </p>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-display font-extrabold tracking-tight text-neutral-900 uppercase mt-0.5">
-              Cooperativa de Transportes y Turismo EcuRutas
-            </h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-600 font-medium">
-            <span>Consulta destinos y horarios para</span>
-            <Link
-              href="/busqueda"
-              className="text-brand-700 font-bold underline decoration-brand-600/50 hover:text-brand-800"
-            >
-              viajar por Ecuador
-            </Link>
-            <Link
-              href="/busqueda"
-              className="inline-flex items-center gap-1.5 bg-neutral-900 hover:bg-brand-700 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors ml-1"
-            >
-              <IconMapPin size={13} />
-              <span>Planear viaje</span>
-            </Link>
-          </div>
-        </div>
+
+      {/* Hero + Buscador Principal */}
+      <section className="space-y-4">
         <div
-          className="relative rounded-2xl overflow-hidden shadow-float border border-neutral-200 bg-neutral-950 min-h-[410px] sm:min-h-[450px] flex items-center"
+          className="relative rounded-3xl overflow-hidden shadow-card border border-neutral-200/80 bg-neutral-950 min-h-[340px] sm:min-h-[380px] flex items-center"
           onMouseEnter={() => setIsHeroPaused(true)}
           onMouseLeave={() => setIsHeroPaused(false)}
         >
           <img
             src={currentSlide.image}
             alt={currentSlide.title}
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-50 transition-all duration-700"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-45 transition-all duration-700"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/95 via-neutral-950/75 to-neutral-950/30" />
+          <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/90 via-neutral-950/65 to-neutral-950/25" />
 
-          <div className="relative z-10 w-full px-6 sm:px-12 lg:px-16 py-12 pb-24 sm:pb-28 max-w-3xl space-y-4 text-white">
-            <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 px-3 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase text-accent-300">
+          <div className="relative z-10 w-full px-6 sm:px-12 py-10 pb-20 sm:pb-24 max-w-2xl space-y-3.5 text-white">
+            <span className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-xs px-3 py-1 rounded-full text-[11px] font-semibold text-neutral-100">
               <span className="w-1.5 h-1.5 rounded-full bg-accent-400" />
               <span>{currentSlide.badge}</span>
-            </div>
+            </span>
 
-            <h2 className="text-2xl sm:text-4xl lg:text-[42px] font-display font-extrabold tracking-tight leading-[1.12] uppercase">
+            <h1 className="text-2xl sm:text-4xl font-display font-extrabold tracking-tight leading-tight">
               {currentSlide.title}
-            </h2>
+            </h1>
 
-            <p className="text-neutral-200 text-sm sm:text-base leading-relaxed">
+            <p className="text-neutral-200/90 text-sm leading-relaxed line-clamp-2">
               {currentSlide.subtitle}
             </p>
 
-            <div className="pt-2 flex flex-wrap items-center gap-3">
+            <div className="pt-1 flex flex-wrap items-center gap-3">
               <Link href={currentSlide.ctaHref}>
-                <Button variant="primary" size="lg">
+                <Button variant="primary" size="md">
                   <span>{currentSlide.ctaLabel}</span>
-                  <IconArrowRight size={16} />
+                  <IconArrowRight size={15} />
                 </Button>
               </Link>
               {currentSlide.secondaryHref?.startsWith('#') ? (
                 <a
                   href={currentSlide.secondaryHref}
-                  className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-white border border-white/30 hover:bg-white/10 transition-colors"
+                  className="inline-flex items-center justify-center px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-white/90 border border-white/25 hover:bg-white/10 transition-colors"
                 >
                   {currentSlide.secondaryLabel || 'Destino Turístico'}
                 </a>
               ) : (
                 <Link
                   href={currentSlide.secondaryHref || '#turismo-banos'}
-                  className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-white border border-white/30 hover:bg-white/10 transition-colors"
+                  className="inline-flex items-center justify-center px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-white/90 border border-white/25 hover:bg-white/10 transition-colors"
                 >
                   {currentSlide.secondaryLabel || 'Destino Turístico'}
                 </Link>
@@ -558,20 +536,20 @@ export default function HomePage() {
               setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
             }
             aria-label="Diapositiva anterior"
-            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-lg bg-neutral-900/70 hover:bg-brand-700 text-white items-center justify-center border border-white/20 transition-colors"
+            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-neutral-900/60 hover:bg-brand-700 text-white items-center justify-center border border-white/15 transition-colors"
           >
-            <IconChevronLeft size={18} />
+            <IconChevronLeft size={16} />
           </button>
           <button
             type="button"
             onClick={() => setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length)}
             aria-label="Siguiente diapositiva"
-            className="flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-lg bg-neutral-900/70 hover:bg-brand-700 text-white items-center justify-center border border-white/20 transition-colors"
+            className="flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-neutral-900/60 hover:bg-brand-700 text-white items-center justify-center border border-white/15 transition-colors"
           >
-            <IconChevronRight size={18} />
+            <IconChevronRight size={16} />
           </button>
 
-          <div className="absolute bottom-20 sm:bottom-24 right-6 sm:right-12 z-20 flex items-center gap-1.5">
+          <div className="absolute bottom-16 sm:bottom-20 right-6 sm:right-12 z-20 flex items-center gap-1.5">
             {HERO_SLIDES.map((slide, idx) => (
               <button
                 key={slide.id}
@@ -579,113 +557,112 @@ export default function HomePage() {
                 onClick={() => setActiveSlide(idx)}
                 aria-label={`Mostrar diapositiva ${idx + 1}`}
                 className={`h-1.5 rounded-full transition-all ${
-                  idx === activeSlide ? 'w-7 bg-accent-400' : 'w-2 bg-white/40 hover:bg-white/70'
+                  idx === activeSlide ? 'w-6 bg-accent-400' : 'w-1.5 bg-white/40 hover:bg-white/70'
                 }`}
               />
             ))}
           </div>
         </div>
-        <div className="relative z-30 -mt-20 sm:-mt-24 mx-auto max-w-7xl px-2 sm:px-4">
-          <div className="rounded-3xl border border-neutral-200 border-t-4 border-t-brand-700 bg-white p-5 shadow-float sm:p-7">
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
-                  <IconBus size={22} />
+
+        {/* Buscador flotante limpio */}
+        <div className="relative z-30 -mt-14 sm:-mt-16 mx-auto max-w-6xl px-2 sm:px-4">
+          <div className="rounded-3xl border border-neutral-200/90 bg-white p-5 shadow-float sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                  <IconBus size={19} />
                 </div>
-                <div>
-                  <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-700">Boletería interprovincial</p>
-                  <h3 className="text-lg font-extrabold tracking-tight text-neutral-950 sm:text-xl">¿A dónde viajamos?</h3>
-                </div>
+                <h2 className="text-base font-bold text-neutral-900 sm:text-lg">¿A dónde viajamos?</h2>
               </div>
-              <div className="flex items-center gap-2 rounded-full bg-success-50 px-3.5 py-2 text-xs font-bold text-success-800 ring-1 ring-success-100">
-                <IconCheckCircle size={15} />
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success-700">
+                <IconCheckCircle size={14} />
                 <span>Tarifa preferencial ANT disponible</span>
-              </div>
+              </span>
             </div>
 
             <form
               onSubmit={handleSearchSubmit}
               className="grid grid-cols-1 items-end gap-3 md:grid-cols-2 xl:grid-cols-12 xl:gap-3.5"
             >
-              <div className="grid grid-cols-[minmax(0,1fr)_44px_minmax(0,1fr)] items-end gap-2 md:col-span-2 xl:col-span-6 xl:gap-3">
-              <div>
-                <label
-                  htmlFor="buscador-origen"
-                  className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-neutral-600"
-                >
-                  <IconMapPin size={13} className="text-brand-700" />
-                  <span>Ciudad de origen</span>
-                </label>
-                <select
-                  id="buscador-origen"
-                  value={origen}
-                  onChange={(e) => {
-                    setOrigen(e.target.value);
-                    setSearchError(null);
-                  }}
-                  className="h-[58px] w-full truncate rounded-2xl border border-neutral-300 bg-neutral-50 px-3 text-sm font-bold text-neutral-900 transition focus:border-brand-700 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100 sm:px-4 sm:text-base"
-                >
-                  {CIUDADES_ECUADOR.map((ciudad) => (
-                    <option key={`orig-${ciudad}`} value={ciudad}>
-                      {ciudad}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <div className="grid grid-cols-[minmax(0,1fr)_40px_minmax(0,1fr)] items-end gap-2 md:col-span-2 xl:col-span-6 xl:gap-2.5">
+                <div>
+                  <label
+                    htmlFor="buscador-origen"
+                    className="mb-1 flex items-center gap-1.5 text-xs font-medium text-neutral-600"
+                  >
+                    <IconMapPin size={13} className="text-brand-700" />
+                    <span>Origen</span>
+                  </label>
+                  <select
+                    id="buscador-origen"
+                    value={origen}
+                    onChange={(e) => {
+                      setOrigen(e.target.value);
+                      setSearchError(null);
+                    }}
+                    className="h-12 w-full truncate rounded-xl border border-neutral-200 bg-neutral-50/80 px-3 text-sm font-semibold text-neutral-900 transition focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+                  >
+                    {CIUDADES_ECUADOR.map((ciudad) => (
+                      <option key={`orig-${ciudad}`} value={ciudad}>
+                        {ciudad}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <div className="flex justify-center pb-0.5">
-                <button
-                  type="button"
-                  onClick={handleSwapCities}
-                  title="Intercambiar origen y destino"
-                  aria-label="Intercambiar ciudad de origen y destino"
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 shadow-sm transition-all duration-200 hover:border-brand-600 hover:bg-brand-700 hover:text-white"
-                  style={{ transform: `rotate(${swapRotation}deg)` }}
-                >
-                  <IconArrowLeftRight size={16} />
-                </button>
-              </div>
+                <div className="flex justify-center pb-0.5">
+                  <button
+                    type="button"
+                    onClick={handleSwapCities}
+                    title="Intercambiar origen y destino"
+                    aria-label="Intercambiar ciudad de origen y destino"
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-600 transition-all hover:border-brand-500 hover:text-brand-700"
+                    style={{ transform: `rotate(${swapRotation}deg)` }}
+                  >
+                    <IconArrowLeftRight size={15} />
+                  </button>
+                </div>
 
-              <div>
-                <label
-                  htmlFor="buscador-destino"
-                  className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-neutral-600"
-                >
-                  <IconMapPin size={13} className="text-neutral-500" />
-                  <span>Ciudad de destino</span>
-                </label>
-                <select
-                  id="buscador-destino"
-                  value={destino}
-                  onChange={(e) => {
-                    setDestino(e.target.value);
-                    setSearchError(null);
-                  }}
-                  className="h-[58px] w-full truncate rounded-2xl border border-neutral-300 bg-neutral-50 px-3 text-sm font-bold text-neutral-900 transition focus:border-brand-700 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100 sm:px-4 sm:text-base"
-                >
-                  {CIUDADES_ECUADOR.map((ciudad) => (
-                    <option key={`dest-${ciudad}`} value={ciudad}>
-                      {ciudad}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                <div>
+                  <label
+                    htmlFor="buscador-destino"
+                    className="mb-1 flex items-center gap-1.5 text-xs font-medium text-neutral-600"
+                  >
+                    <IconMapPin size={13} className="text-neutral-400" />
+                    <span>Destino</span>
+                  </label>
+                  <select
+                    id="buscador-destino"
+                    value={destino}
+                    onChange={(e) => {
+                      setDestino(e.target.value);
+                      setSearchError(null);
+                    }}
+                    className="h-12 w-full truncate rounded-xl border border-neutral-200 bg-neutral-50/80 px-3 text-sm font-semibold text-neutral-900 transition focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+                  >
+                    {CIUDADES_ECUADOR.map((ciudad) => (
+                      <option key={`dest-${ciudad}`} value={ciudad}>
+                        {ciudad}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="xl:col-span-2">
                 <label
                   htmlFor="buscador-fecha"
-                  className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-neutral-600"
+                  className="mb-1 flex items-center gap-1.5 text-xs font-medium text-neutral-600"
                 >
-                  <IconCalendar size={13} className="text-neutral-500" />
-                  <span>Fecha de viaje</span>
+                  <IconCalendar size={13} className="text-neutral-400" />
+                  <span>Fecha</span>
                 </label>
                 <input
                   id="buscador-fecha"
                   type="date"
                   value={fecha}
                   onChange={(e) => setFecha(e.target.value)}
-                  className="h-[58px] w-full rounded-2xl border border-neutral-300 bg-neutral-50 px-3 text-sm font-bold text-neutral-900 transition focus:border-brand-700 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100 sm:px-4"
+                  className="h-12 w-full rounded-xl border border-neutral-200 bg-neutral-50/80 px-3 text-sm font-semibold text-neutral-900 transition focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
                   required
                 />
               </div>
@@ -693,16 +670,16 @@ export default function HomePage() {
               <div className="xl:col-span-1">
                 <label
                   htmlFor="buscador-pasajeros"
-                  className="mb-1.5 flex items-center gap-1 text-[11px] font-bold text-neutral-600"
+                  className="mb-1 flex items-center gap-1 text-xs font-medium text-neutral-600"
                 >
-                  <IconUsers size={13} className="text-neutral-500" />
-                  <span>Pasajeros</span>
+                  <IconUsers size={13} className="text-neutral-400" />
+                  <span>Pasaj.</span>
                 </label>
                 <select
                   id="buscador-pasajeros"
                   value={pasajeros}
                   onChange={(e) => setPasajeros(Number(e.target.value))}
-                  className="h-[58px] w-full rounded-2xl border border-neutral-300 bg-neutral-50 px-3 text-sm font-bold text-neutral-900 transition focus:border-brand-700 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100"
+                  className="h-12 w-full rounded-xl border border-neutral-200 bg-neutral-50/80 px-3 text-sm font-semibold text-neutral-900 transition focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
                 >
                   {[1, 2, 3, 4, 5, 6].map((n) => (
                     <option key={n} value={n}>
@@ -713,15 +690,15 @@ export default function HomePage() {
               </div>
 
               <div className="md:col-span-2 xl:col-span-3">
-                <Button type="submit" variant="primary" size="lg" className="h-[58px] w-full rounded-2xl text-base font-extrabold shadow-lg shadow-brand-700/20">
-                  <IconSearch size={16} />
+                <Button type="submit" variant="primary" size="lg" className="h-12 w-full rounded-xl text-sm font-bold">
+                  <IconSearch size={15} />
                   <span>Buscar viajes</span>
                 </Button>
               </div>
             </form>
 
             {searchError && (
-              <div className="mt-3 p-2.5 rounded-lg bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-800 flex items-center gap-2">
+              <div className="mt-3 p-2.5 rounded-xl bg-brand-50 border border-brand-200 text-xs font-medium text-brand-800 flex items-center gap-2">
                 <IconAlertTriangle size={15} />
                 <span>{searchError}</span>
               </div>
@@ -729,477 +706,73 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-      <section id="turismo-banos" className="scroll-mt-24">
-        <div className="relative rounded-2xl overflow-hidden shadow-float border border-neutral-200">
-          <img
-            src="/images/banos-basilica.jpg"
-            alt="Santuario de Nuestra Señora del Rosario de Agua Santa en Baños"
-            className="absolute inset-0 w-full h-full object-cover object-center"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/95 via-neutral-950/75 to-neutral-950/80" />
 
-          <div className="relative z-10 p-6 sm:p-10 lg:p-12">
-            <div className="mb-8 text-white max-w-2xl">
-              <span className="inline-block bg-brand-700 text-white text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-md mb-2">
-                Destino Principal · Provincia de Tungurahua
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-display font-extrabold uppercase tracking-tight">
-                Baños de Agua Santa: Patrimonio Natural y Termal
-              </h2>
-              <p className="text-xs sm:text-sm text-neutral-300 mt-1">
-                Frecuencias directas con arribo al Terminal Terrestre Thomas Halflants, en el centro turístico de la ciudad.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-              <div className="bg-white rounded-xl overflow-hidden shadow-card flex flex-col justify-between group">
-                <div>
-                  <div className="relative aspect-[16/10] overflow-hidden bg-neutral-900">
-                    <img
-                      src="/images/banos-cascada.jpg"
-                      alt="Cascada Cabellera de la Virgen en Baños de Agua Santa"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="p-6 space-y-2">
-                    <h3 className="text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      DESCUBRE LOS ENCANTOS DE BAÑOS DE AGUA SANTA
-                    </h3>
-                    <p className="text-xs text-neutral-400 font-medium">
-                      Por: Coop. Trans EcuRutas
-                    </p>
-                    <p className="text-xs text-neutral-600 leading-relaxed pt-1">
-                      La caída natural de la Cascada Cabellera de la Virgen y los balnearios de aguas minerales sulfurosas se ubican a pocos metros de nuestra agencia central.
-                    </p>
-                  </div>
-                </div>
-                <div className="px-6 pb-5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setInfoModalOpen(true)}
-                    className="text-xs font-bold text-brand-700 hover:text-brand-800 uppercase tracking-wide inline-flex items-center gap-1"
-                  >
-                    <span>Consultar guía de atractivos</span>
-                    <IconChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
-              <div className="bg-white rounded-xl overflow-hidden shadow-card flex flex-col justify-between group">
-                <div>
-                  <div className="relative aspect-[16/10] overflow-hidden bg-neutral-900">
-                    <img
-                      src="/images/banos-basilica.jpg"
-                      alt="Santuario y Basílica de Baños de Agua Santa"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="p-6 space-y-2">
-                    <h3 className="text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      SANTUARIO DE AGUA SANTA Y CONEXIONES REGIONALES
-                    </h3>
-                    <p className="text-xs text-neutral-400 font-medium">
-                      Por: Coop. Trans EcuRutas
-                    </p>
-                    <p className="text-xs text-neutral-600 leading-relaxed pt-1">
-                      Arquitectura histórica en piedra volcánica en el centro de Baños y conexión directa con las rutas hacia Ambato, Quito, Riobamba, Ibarra y Puyo.
-                    </p>
-                  </div>
-                </div>
-                <div className="px-6 pb-5 pt-2">
-                  <Link
-                    href="/busqueda?origen=Quito&destino=Baños"
-                    className="text-xs font-bold text-brand-700 hover:text-brand-800 uppercase tracking-wide inline-flex items-center gap-1"
-                  >
-                    <span>Ver salidas hacia Baños</span>
-                    <IconChevronRight size={14} />
-                  </Link>
-                </div>
-              </div>
-              <div className="bg-white rounded-xl p-6 sm:p-7 shadow-card flex flex-col justify-between space-y-5">
-                <div className="space-y-5 divide-y divide-neutral-100">
-                  <div>
-                    <h3 className="text-sm sm:text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      BAÑOS DE AGUA SANTA: PARAÍSO NATURAL Y TURÍSTICO
-                    </h3>
-                    <p className="text-xs text-neutral-400 mt-1">Por: Transportes EcuRutas</p>
-                    <p className="text-xs text-neutral-600 mt-1.5 leading-relaxed">
-                      Corredor ecológico entre el Parque Nacional Sangay y el Parque Nacional Llanganates.
-                    </p>
-                  </div>
-
-                  <div className="pt-4">
-                    <h3 className="text-sm sm:text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      CONOCE NUEVOS LUGARES TURÍSTICOS DEL ECUADOR ESTE 2026
-                    </h3>
-                    <p className="text-xs text-neutral-400 mt-1">Por: Transportes EcuRutas</p>
-                    <p className="text-xs text-neutral-600 mt-1.5 leading-relaxed">
-                      Itinerarios coordinados desde la Sierra Centro hacia la Costa y la Amazonía ecuatoriana.
-                    </p>
-                  </div>
-
-                  <div className="pt-4">
-                    <h3 className="text-sm sm:text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      SÍGUENOS EN NUESTROS CANALES OFICIALES
-                    </h3>
-                    <p className="text-xs text-neutral-400 mt-1">Por: Transportes EcuRutas</p>
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-neutral-200">
-                  <Link
-                    href="/busqueda"
-                    className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-brand-700 hover:text-brand-800 group"
-                  >
-                    <span>HORARIOS Y DESTINOS DESDE TODOS LOS TERMINALES</span>
-                    <IconChevronRight size={15} className="group-hover:translate-x-0.5 transition-transform" />
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Modal Informativo de Baños de Agua Santa */}
-        {infoModalOpen && (
-          <div className="fixed inset-0 z-50 bg-neutral-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl max-w-2xl w-full overflow-hidden shadow-float border border-neutral-200">
-              <div className="grid grid-cols-2 h-48 bg-neutral-900">
-                <img
-                  src="/images/banos-cascada.jpg"
-                  alt="Cascada Cabellera de la Virgen"
-                  className="w-full h-full object-cover"
-                />
-                <img
-                  src="/images/banos-basilica.jpg"
-                  alt="Basílica de Baños de Agua Santa"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="p-6 space-y-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <Badge variant="admin">FICHA DE DESTINO</Badge>
-                    <h3 className="text-xl font-display font-extrabold text-neutral-900 mt-1">
-                      Baños de Agua Santa (1.820 m s. n. m.)
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setInfoModalOpen(false)}
-                    className="text-neutral-400 hover:text-neutral-800 text-sm font-bold px-2 py-1"
-                  >
-                    Cerrar
-                  </button>
-                </div>
-                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
-                  Ubicada en la provincia de Tungurahua a 45 minutos de Ambato, Baños de Agua Santa articula el tránsito entre la Sierra y la Amazonía por la vía E30. Puntos de referencia cercanos al terminal:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-neutral-700">
-                  <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                    <strong className="text-neutral-900 block">Cascada Cabellera de la Virgen</strong>
-                    Caída de agua de 70 metros visible desde el casco central junto a las termas municipales.
-                  </div>
-                  <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                    <strong className="text-neutral-900 block">Santuario de Agua Santa</strong>
-                    Basílica semigótica levantada entre 1904 y 1944 con lienzos históricos de la ciudad.
-                  </div>
-                  <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                    <strong className="text-neutral-900 block">Corredor de las Cascadas</strong>
-                    Hidroeléctrica Agoyán, Manto de la Novia y Pailón del Diablo en la parroquia Río Verde.
-                  </div>
-                  <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                    <strong className="text-neutral-900 block">Miradores de Runtún</strong>
-                    Conexión con el sector de Runtún y vista panorámica del volcán Tungurahua.
-                  </div>
-                </div>
-                <div className="flex justify-end gap-3 pt-2">
-                  <Button variant="outline" size="sm" onClick={() => setInfoModalOpen(false)}>
-                    Cerrar ventana
-                  </Button>
-                  <Link href="/busqueda?origen=Ambato&destino=Baños">
-                    <Button variant="primary" size="sm">
-                      <IconTicket size={14} />
-                      <span>Reservar pasaje a Baños</span>
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Sección Destino Cuenca */}
-      <section id="turismo-cuenca" className="scroll-mt-24">
-        <div className="relative rounded-2xl overflow-hidden shadow-float border border-neutral-200">
-          <img
-            src="/images/cuenca-panoramica.jpg"
-            alt="Panorámica del Centro Histórico y Catedral de Cuenca al atardecer"
-            className="absolute inset-0 w-full h-full object-cover object-center"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/95 via-neutral-950/75 to-neutral-950/80" />
-
-          <div className="relative z-10 p-6 sm:p-10 lg:p-12">
-            <div className="mb-8 text-white max-w-2xl">
-              <span className="inline-block bg-brand-700 text-white text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-md mb-2">
-                Destino Patrimonial · Provincia del Azuay
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-display font-extrabold uppercase tracking-tight">
-                Cuenca: Patrimonio Cultural y Atenas del Ecuador
-              </h2>
-              <p className="text-xs sm:text-sm text-neutral-300 mt-1">
-                Frecuencias directas diarias y turnos nocturnos con arribo al Terminal Terrestre de Cuenca (Av. España), con enlace inmediato al Tranvía de los Cuatro Ríos.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-              {/* Card 1: Parque Calderón */}
-              <div className="bg-white rounded-xl overflow-hidden shadow-card flex flex-col justify-between group">
-                <div>
-                  <div className="relative aspect-[16/10] overflow-hidden bg-neutral-900">
-                    <img
-                      src="/images/cuenca-parque-calderon.jpg"
-                      alt="Parque Calderón y Letras Cuenca con la Catedral de fondo"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="p-6 space-y-2">
-                    <h3 className="text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      PARQUE CALDERÓN Y LETRAS EMBLEMÁTICAS
-                    </h3>
-                    <p className="text-xs text-neutral-400 font-medium">
-                      Por: Coop. Trans EcuRutas
-                    </p>
-                    <p className="text-xs text-neutral-600 leading-relaxed pt-1">
-                      El corazón cívico y patrimonial de Cuenca. Admira las letras monumentales, sus jardines centenarios y el perfil inconfundible de la Catedral Nueva.
-                    </p>
-                  </div>
-                </div>
-                <div className="px-6 pb-5 pt-2">
-                  <Link
-                    href="/busqueda?origen=Ambato&destino=Cuenca"
-                    className="text-xs font-bold text-brand-700 hover:text-brand-800 uppercase tracking-wide inline-flex items-center gap-1"
-                  >
-                    <span>Ver frecuencias hacia Cuenca</span>
-                    <IconChevronRight size={14} />
-                  </Link>
-                </div>
-              </div>
-
-              {/* Card 2: Catedral de la Inmaculada Concepción */}
-              <div className="bg-white rounded-xl overflow-hidden shadow-card flex flex-col justify-between group">
-                <div>
-                  <div className="relative aspect-[16/10] overflow-hidden bg-neutral-900">
-                    <img
-                      src="/images/cuenca-catedral-calle.jpg"
-                      alt="Catedral de la Inmaculada Concepción y calles coloniales de Cuenca"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="p-6 space-y-2">
-                    <h3 className="text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      CATEDRAL DE LA INMACULADA CONCEPCIÓN
-                    </h3>
-                    <p className="text-xs text-neutral-400 font-medium">
-                      Por: Coop. Trans EcuRutas
-                    </p>
-                    <p className="text-xs text-neutral-600 leading-relaxed pt-1">
-                      Monumental joya neogótica iniciada en 1885 con cúpulas celestes traídas de Checoslovaquia, mármol italiano y fachadas coloniales de adoquines.
-                    </p>
-                  </div>
-                </div>
-                <div className="px-6 pb-5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setCuencaModalOpen(true)}
-                    className="text-xs font-bold text-brand-700 hover:text-brand-800 uppercase tracking-wide inline-flex items-center gap-1"
-                  >
-                    <span>Consultar ficha y atractivos</span>
-                    <IconChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Card 3: Información y Guía del Austro */}
-              <div className="bg-white rounded-xl p-6 sm:p-7 shadow-card flex flex-col justify-between space-y-5">
-                <div className="space-y-5 divide-y divide-neutral-100">
-                  <div>
-                    <h3 className="text-sm sm:text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      CUENCA: CIUDAD PATRIMONIO DE LA HUMANIDAD
-                    </h3>
-                    <p className="text-xs text-neutral-400 mt-1">Por: Transportes EcuRutas</p>
-                    <p className="text-xs text-neutral-600 mt-1.5 leading-relaxed">
-                      Reconocida por la UNESCO por su traza urbana renacentista, iglesias históricas, orfebrería y sombreros de paja toquilla.
-                    </p>
-                  </div>
-
-                  <div className="pt-4">
-                    <h3 className="text-sm sm:text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      EL BARRANCO DEL TOMEBAMBA Y MIRADOR DE TURI
-                    </h3>
-                    <p className="text-xs text-neutral-400 mt-1">Por: Transportes EcuRutas</p>
-                    <p className="text-xs text-neutral-600 mt-1.5 leading-relaxed">
-                      Paseo natural junto al río con casonas colgantes y la mejor vista panorámica de la llanura andina del Austro.
-                    </p>
-                  </div>
-
-                  <div className="pt-4">
-                    <h3 className="text-sm sm:text-base font-display font-extrabold text-neutral-900 uppercase leading-snug">
-                      UNIDADES EJECUTIVAS Y BUS CAMA
-                    </h3>
-                    <p className="text-xs text-neutral-400 mt-1">Por: Transportes EcuRutas</p>
-                    <p className="text-xs text-neutral-600 mt-1.5 leading-relaxed">
-                      Confort total para viajes diurnos y nocturnos con climatización, tomacorrientes y wifi.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-neutral-200">
-                  <Link
-                    href="/busqueda?destino=Cuenca"
-                    className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-brand-700 hover:text-brand-800 group"
-                  >
-                    <span>HORARIOS Y PASAJES A CUENCA</span>
-                    <IconChevronRight size={15} className="group-hover:translate-x-0.5 transition-transform" />
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Modal Informativo de Cuenca */}
-        {cuencaModalOpen && (
-          <div className="fixed inset-0 z-50 bg-neutral-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl max-w-2xl w-full overflow-hidden shadow-float border border-neutral-200">
-              <div className="grid grid-cols-2 h-48 bg-neutral-900">
-                <img
-                  src="/images/cuenca-parque-calderon.jpg"
-                  alt="Parque Calderón Cuenca"
-                  className="w-full h-full object-cover"
-                />
-                <img
-                  src="/images/cuenca-catedral-calle.jpg"
-                  alt="Catedral de Cuenca y calles coloniales"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="p-6 space-y-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <Badge variant="admin">FICHA DE DESTINO</Badge>
-                    <h3 className="text-xl font-display font-extrabold text-neutral-900 mt-1">
-                      Cuenca · Santa Ana de los Cuatro Ríos (2.560 m s. n. m.)
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setCuencaModalOpen(false)}
-                    className="text-neutral-400 hover:text-neutral-800 text-sm font-bold px-2 py-1"
-                  >
-                    Cerrar
-                  </button>
-                </div>
-                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
-                  Capital de la provincia del Azuay y Patrimonio Cultural de la Humanidad por la UNESCO. Destino primordial del Austro ecuatoriano comunicado por la Troncal de la Sierra E35:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-neutral-700">
-                  <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                    <strong className="text-neutral-900 block">Parque Abdón Calderón</strong>
-                    Plaza central flanqueada por las dos catedrales, con árboles centenarios y las letras rojas emblemáticas.
-                  </div>
-                  <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                    <strong className="text-neutral-900 block">Catedral de la Inmaculada</strong>
-                    Monumento neogótico y renacentista con tres cúpulas celestes visibles desde toda la meseta cuencana.
-                  </div>
-                  <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                    <strong className="text-neutral-900 block">El Barranco del Tomebamba</strong>
-                    Paseo ribereño adoquinado con arquitectura colonial colgante, puentes de piedra y galerías de arte.
-                  </div>
-                  <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                    <strong className="text-neutral-900 block">Mirador de Turi</strong>
-                    Terraza panorámica que ofrece la mejor vista de la ciudad andina, iglesias y cordillera circundante.
-                  </div>
-                </div>
-                <div className="flex justify-end gap-3 pt-2">
-                  <Button variant="outline" size="sm" onClick={() => setCuencaModalOpen(false)}>
-                    Cerrar ventana
-                  </Button>
-                  <Link href="/busqueda?destino=Cuenca">
-                    <Button variant="primary" size="sm">
-                      <IconTicket size={14} />
-                      <span>Reservar pasaje a Cuenca</span>
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-      <section id="rutas-populares" className="space-y-6 scroll-mt-24">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-neutral-200 pb-4">
+      {/* Frecuencias de Mayor Demanda */}
+      <section id="rutas-populares" className="space-y-5 scroll-mt-24">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <span className="text-xs font-bold uppercase tracking-widest text-brand-700">
-              Itinerarios Interprovinciales
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-neutral-900 tracking-tight">
-              Frecuencias de Mayor Demanda
+            <h2 className="text-xl sm:text-2xl font-display font-extrabold text-neutral-900 tracking-tight">
+              Rutas de mayor demanda
             </h2>
+            <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
+              Frecuencias directas con tarifas oficiales reguladas por la ANT.
+            </p>
           </div>
-          <Link href="/busqueda">
-            <Button variant="outline" size="sm">
-              <span>Catálogo completo ({frecuencias.length || 12} rutas)</span>
-              <IconArrowRight size={14} />
-            </Button>
-          </Link>
+          <div className="flex items-center gap-2">
+            {POPULAR_ROUTES.length > 6 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setMostrarTodasRutas((prev) => !prev)}
+              >
+                {mostrarTodasRutas ? 'Ver menos' : `Ver las ${POPULAR_ROUTES.length} rutas`}
+              </Button>
+            )}
+            <Link href="/busqueda">
+              <Button variant="outline" size="sm">
+                <span>Catálogo ({frecuencias.length || 12})</span>
+                <IconArrowRight size={14} />
+              </Button>
+            </Link>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {POPULAR_ROUTES.map((ruta, i) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {(mostrarTodasRutas ? POPULAR_ROUTES : POPULAR_ROUTES.slice(0, 6)).map((ruta, i) => (
             <div
               key={`${ruta.origen}-${ruta.destino}-${i}`}
-              className="group bg-white rounded-xl overflow-hidden border border-neutral-200 shadow-subtle hover:shadow-card transition-all duration-200 flex flex-col justify-between"
+              className="group bg-white rounded-2xl overflow-hidden border border-neutral-200/90 hover:border-neutral-300 hover:shadow-md transition-all flex flex-col justify-between"
             >
               <div>
                 <div className="relative aspect-[16/9] overflow-hidden bg-neutral-900">
                   <img
                     src={ruta.image}
                     alt={`${ruta.origen} a ${ruta.destino}`}
-                    className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/90 via-neutral-950/25 to-transparent" />
-                  <span className="absolute top-3 left-3 bg-neutral-900/85 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded">
-                    {ruta.tag}
-                  </span>
+                  <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/85 via-neutral-950/20 to-transparent" />
                   <div className="absolute bottom-3 left-4 right-4 text-white">
-                    <p className="text-[11px] text-neutral-300 font-medium">{ruta.tipo}</p>
-                    <h3 className="text-base font-display font-bold leading-tight">
-                      {ruta.origen} — {ruta.destino}
+                    <p className="text-[11px] text-neutral-300">{ruta.tipo}</p>
+                    <h3 className="text-base font-bold leading-tight">
+                      {ruta.origen} → {ruta.destino}
                     </h3>
                   </div>
                 </div>
 
-                <div className="p-5 space-y-2.5 text-xs text-neutral-600">
-                  <div className="flex items-center justify-between font-medium">
-                    <span className="inline-flex items-center gap-1.5">
-                      <IconClock size={14} className="text-neutral-400" />
-                      <span>Tiempo estimado: {ruta.duracion}</span>
-                    </span>
-                  </div>
-                  <div className="text-neutral-500">
-                    Frecuencia: <strong className="text-neutral-800 font-semibold">{ruta.frecuencia}</strong>
-                  </div>
+                <div className="p-4 flex items-center justify-between text-xs text-neutral-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <IconClock size={14} className="text-neutral-400" />
+                    <span>{ruta.duracion}</span>
+                  </span>
+                  <span className="text-neutral-500">{ruta.frecuencia}</span>
                 </div>
               </div>
 
-              <div className="px-5 py-3.5 bg-neutral-50 border-t border-neutral-100 flex items-center justify-between">
+              <div className="px-4 py-3 bg-neutral-50/60 border-t border-neutral-100 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-neutral-400 block">
-                    Tarifa oficial ANT
-                  </span>
-                  <span className="text-lg font-display font-extrabold text-neutral-900">
-                    ${ruta.precio.toFixed(2)} <span className="text-xs font-normal text-neutral-500">USD</span>
+                  <span className="text-[11px] text-neutral-500 block">Desde</span>
+                  <span className="text-lg font-extrabold text-neutral-900">
+                    ${ruta.precio.toFixed(2)}
                   </span>
                 </div>
                 <Link
@@ -1208,7 +781,7 @@ export default function HomePage() {
                   )}&destino=${encodeURIComponent(ruta.destino.split(' ')[0])}`}
                 >
                   <Button variant="primary" size="sm">
-                    <span>Ver Horarios</span>
+                    <span>Horarios</span>
                     <IconChevronRight size={14} />
                   </Button>
                 </Link>
@@ -1217,134 +790,342 @@ export default function HomePage() {
           ))}
         </div>
       </section>
-      <section className="rounded-2xl bg-neutral-900 text-white p-8 sm:p-10 border-l-4 border-brand-700 shadow-card">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 text-left divide-y sm:divide-y-0 sm:divide-x divide-neutral-800">
-          <div className="pt-2 sm:pt-0 sm:pr-6">
-            <div className="text-3xl sm:text-4xl font-display font-extrabold text-white">5.2M</div>
-            <div className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mt-1">
-              Pasajeros movilizados anualmente
+
+      {/* Destinos Destacados Unificados (Baños y Cuenca) */}
+      <section id="turismo-banos" className="space-y-5 scroll-mt-24">
+        <div id="turismo-cuenca" className="scroll-mt-24" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-display font-extrabold text-neutral-900 tracking-tight">
+              Destinos principales
+            </h2>
+            <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
+              Explora nuestras conexiones directas hacia los corredores turísticos del país.
+            </p>
+          </div>
+          <div className="inline-flex rounded-xl bg-neutral-100 p-1 border border-neutral-200/80 w-fit">
+            <button
+              type="button"
+              onClick={() => setDestinoTab('banos')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                destinoTab === 'banos'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
+            >
+              Baños de Agua Santa
+            </button>
+            <button
+              type="button"
+              onClick={() => setDestinoTab('cuenca')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                destinoTab === 'cuenca'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
+            >
+              Cuenca Patrimonial
+            </button>
+          </div>
+        </div>
+
+        {destinoTab === 'banos' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-white rounded-2xl border border-neutral-200/90 p-5 sm:p-6 items-center">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="aspect-[4/3] rounded-xl overflow-hidden bg-neutral-100">
+                <img
+                  src="/images/banos-cascada.jpg"
+                  alt="Cascada Cabellera de la Virgen en Baños de Agua Santa"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="aspect-[4/3] rounded-xl overflow-hidden bg-neutral-100">
+                <img
+                  src="/images/banos-basilica.jpg"
+                  alt="Santuario de Baños de Agua Santa"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+            <div className="space-y-3">
+              <span className="text-xs font-semibold text-brand-700">Tungurahua · Vía E30</span>
+              <h3 className="text-xl font-bold text-neutral-900">
+                Baños de Agua Santa: Patrimonio Natural y Termal
+              </h3>
+              <p className="text-sm text-neutral-600 leading-relaxed">
+                Salidas frecuentes desde Ambato, Quito y Guayaquil con arribo directo al Terminal Thomas Halflants, a pocos pasos del Santuario y las aguas termales.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <Link href="/busqueda?origen=Ambato&destino=Baños">
+                  <Button variant="primary" size="sm">
+                    <span>Ver salidas a Baños</span>
+                    <IconArrowRight size={14} />
+                  </Button>
+                </Link>
+                <Button variant="outline" size="sm" onClick={() => setInfoModalOpen(true)}>
+                  Guía de atractivos
+                </Button>
+              </div>
             </div>
           </div>
-          <div className="pt-4 sm:pt-0 sm:px-6">
-            <div className="text-3xl sm:text-4xl font-display font-extrabold text-accent-400">56</div>
-            <div className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mt-1">
-              Agencias y boleterías en Ecuador
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-white rounded-2xl border border-neutral-200/90 p-5 sm:p-6 items-center">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="aspect-[4/3] rounded-xl overflow-hidden bg-neutral-100">
+                <img
+                  src="/images/cuenca-parque-calderon.jpg"
+                  alt="Parque Calderón en Cuenca"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="aspect-[4/3] rounded-xl overflow-hidden bg-neutral-100">
+                <img
+                  src="/images/cuenca-catedral-calle.jpg"
+                  alt="Catedral de la Inmaculada Concepción en Cuenca"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+            <div className="space-y-3">
+              <span className="text-xs font-semibold text-brand-700">Azuay · Patrimonio UNESCO</span>
+              <h3 className="text-xl font-bold text-neutral-900">
+                Cuenca: Patrimonio Cultural y Atenas del Ecuador
+              </h3>
+              <p className="text-sm text-neutral-600 leading-relaxed">
+                Frecuencias diurnas y turnos nocturnos en bus cama con arribo al Terminal Terrestre de Cuenca y conexión directa al Tranvía de los Cuatro Ríos.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <Link href="/busqueda?origen=Ambato&destino=Cuenca">
+                  <Button variant="primary" size="sm">
+                    <span>Ver salidas a Cuenca</span>
+                    <IconArrowRight size={14} />
+                  </Button>
+                </Link>
+                <Button variant="outline" size="sm" onClick={() => setCuencaModalOpen(true)}>
+                  Ficha y atractivos
+                </Button>
+              </div>
             </div>
           </div>
-          <div className="pt-4 lg:pt-0 lg:px-6">
-            <div className="text-3xl sm:text-4xl font-display font-extrabold text-white">
+        )}
+
+        {/* Modal Informativo de Baños de Agua Santa */}
+        {infoModalOpen && (
+          <div className="fixed inset-0 z-50 bg-neutral-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-float border border-neutral-200">
+              <div className="grid grid-cols-2 h-44 bg-neutral-900">
+                <img src="/images/banos-cascada.jpg" alt="Cascada Cabellera de la Virgen" className="w-full h-full object-cover" />
+                <img src="/images/banos-basilica.jpg" alt="Basílica de Baños de Agua Santa" className="w-full h-full object-cover" />
+              </div>
+              <div className="p-6 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <h3 className="text-lg font-bold text-neutral-900">
+                    Baños de Agua Santa (1.820 m s. n. m.)
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setInfoModalOpen(false)}
+                    className="text-neutral-400 hover:text-neutral-800 text-sm font-bold px-2"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
+                  Ubicada en Tungurahua a 45 minutos de Ambato, Baños articula la Sierra y la Amazonía por la vía E30.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-neutral-600">
+                  <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200/80">
+                    <strong className="text-neutral-900 block">Cascada Cabellera de la Virgen</strong>
+                    Caída de agua de 70 metros junto a las termas municipales.
+                  </div>
+                  <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200/80">
+                    <strong className="text-neutral-900 block">Santuario de Agua Santa</strong>
+                    Basílica semigótica levantada entre 1904 y 1944.
+                  </div>
+                  <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200/80">
+                    <strong className="text-neutral-900 block">Corredor de las Cascadas</strong>
+                    Agoyán, Manto de la Novia y Pailón del Diablo.
+                  </div>
+                  <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200/80">
+                    <strong className="text-neutral-900 block">Miradores de Runtún</strong>
+                    Vista panorámica de la ciudad y del volcán Tungurahua.
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2.5 pt-1">
+                  <Button variant="outline" size="sm" onClick={() => setInfoModalOpen(false)}>
+                    Cerrar
+                  </Button>
+                  <Link href="/busqueda?origen=Ambato&destino=Baños">
+                    <Button variant="primary" size="sm">
+                      <IconTicket size={14} />
+                      <span>Reservar pasaje</span>
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal Informativo de Cuenca */}
+        {cuencaModalOpen && (
+          <div className="fixed inset-0 z-50 bg-neutral-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-float border border-neutral-200">
+              <div className="grid grid-cols-2 h-44 bg-neutral-900">
+                <img src="/images/cuenca-parque-calderon.jpg" alt="Parque Calderón Cuenca" className="w-full h-full object-cover" />
+                <img src="/images/cuenca-catedral-calle.jpg" alt="Catedral de Cuenca" className="w-full h-full object-cover" />
+              </div>
+              <div className="p-6 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <h3 className="text-lg font-bold text-neutral-900">
+                    Cuenca · Santa Ana de los Cuatro Ríos (2.560 m s. n. m.)
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setCuencaModalOpen(false)}
+                    className="text-neutral-400 hover:text-neutral-800 text-sm font-bold px-2"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
+                  Capital del Azuay y Patrimonio Cultural de la Humanidad por la UNESCO, conectada por la Troncal E35.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-neutral-600">
+                  <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200/80">
+                    <strong className="text-neutral-900 block">Parque Abdón Calderón</strong>
+                    Plaza central flanqueada por las dos catedrales.
+                  </div>
+                  <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200/80">
+                    <strong className="text-neutral-900 block">Catedral de la Inmaculada</strong>
+                    Monumento neogótico con sus emblemáticas cúpulas celestes.
+                  </div>
+                  <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200/80">
+                    <strong className="text-neutral-900 block">El Barranco del Tomebamba</strong>
+                    Paseo ribereño adoquinado con arquitectura colonial.
+                  </div>
+                  <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200/80">
+                    <strong className="text-neutral-900 block">Mirador de Turi</strong>
+                    Terraza panorámica con vista integral del Austro.
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2.5 pt-1">
+                  <Button variant="outline" size="sm" onClick={() => setCuencaModalOpen(false)}>
+                    Cerrar
+                  </Button>
+                  <Link href="/busqueda?destino=Cuenca">
+                    <Button variant="primary" size="sm">
+                      <IconTicket size={14} />
+                      <span>Reservar pasaje</span>
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Cifras clave compactas */}
+      <section className="rounded-2xl bg-white border border-neutral-200/90 p-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 text-left">
+          <div>
+            <div className="text-2xl sm:text-3xl font-display font-extrabold text-neutral-900">5.2M</div>
+            <div className="text-xs text-neutral-500 mt-0.5">Pasajeros anuales</div>
+          </div>
+          <div>
+            <div className="text-2xl sm:text-3xl font-display font-extrabold text-brand-700">56</div>
+            <div className="text-xs text-neutral-500 mt-0.5">Agencias en Ecuador</div>
+          </div>
+          <div>
+            <div className="text-2xl sm:text-3xl font-display font-extrabold text-neutral-900">
               {cooperativas.length ? `${cooperativas.length * 25}` : '120'}
             </div>
-            <div className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mt-1">
-              Unidades homologadas en operación
-            </div>
+            <div className="text-xs text-neutral-500 mt-0.5">Unidades homologadas</div>
           </div>
-          <div className="pt-4 lg:pt-0 lg:pl-6">
-            <div className="text-3xl sm:text-4xl font-display font-extrabold text-accent-400">60 años</div>
-            <div className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mt-1">
-              Trayectoria interprovincial
-            </div>
+          <div>
+            <div className="text-2xl sm:text-3xl font-display font-extrabold text-brand-700">60 años</div>
+            <div className="text-xs text-neutral-500 mt-0.5">Trayectoria interprovincial</div>
           </div>
         </div>
       </section>
-      <section id="como-comprar" className="space-y-8 scroll-mt-24">
-        <div className="border-b border-neutral-200 pb-4">
-          <span className="text-xs font-bold uppercase tracking-widest text-brand-700">
-            Flujo de Emisión Digital
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-neutral-900">
-            Adquisición de Boletos en 4 Pasos
-          </h2>
+
+      {/* Cómo comprar */}
+      <section id="como-comprar" className="space-y-5 scroll-mt-24">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-display font-extrabold text-neutral-900">
+              Compra tu boleto en 4 pasos
+            </h2>
+            <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
+              Consulta horarios libremente y crea tu cuenta al confirmar tu asiento.
+            </p>
+          </div>
+          <Link href="/login">
+            <Button variant="outline" size="sm">
+              <IconUser size={14} />
+              <span>Crear cuenta / Ingresar</span>
+            </Button>
+          </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             {
               step: '01',
               Icon: IconSearch,
-              title: 'Selección de Frecuencia',
-              desc: 'Filtra por origen, destino, fecha y tipo de unidad para consultar disponibilidad en andén.',
+              title: 'Elige tu frecuencia',
+              desc: 'Filtra por origen, destino, fecha y cantidad de pasajeros.',
             },
             {
               step: '02',
               Icon: IconTicket,
-              title: 'Ubicación en Plano 2D',
-              desc: 'Elige tus asientos en el croquis de la unidad y registra los datos de cédula del pasajero.',
+              title: 'Selecciona asientos',
+              desc: 'Ubica tus asientos en el plano 2D e ingresa tu cédula.',
             },
             {
               step: '03',
               Icon: IconCreditCard,
-              title: 'Registro de Pago',
-              desc: 'Adjunta el comprobante de transferencia bancaria o confirma tu pago en ventanilla.',
+              title: 'Registra el pago',
+              desc: 'Adjunta tu comprobante o paga con tarjeta o en ventanilla.',
             },
             {
               step: '04',
               Icon: IconQrCode,
-              title: 'Emisión de Boleto QR',
-              desc: 'Descarga el boleto en formato PDF con código QR firmado para el control de abordaje.',
+              title: 'Aborda con QR',
+              desc: 'Presenta tu boleto electrónico QR al abordar la unidad.',
             },
           ].map((item) => (
             <div
               key={item.step}
-              className="bg-white rounded-xl p-6 border border-neutral-200 shadow-subtle flex flex-col justify-between"
+              className="bg-white rounded-2xl p-5 border border-neutral-200/90 space-y-3"
             >
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="w-10 h-10 rounded-lg bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center">
-                    <item.Icon size={18} />
-                  </div>
-                  <span className="text-xs font-mono font-bold text-neutral-400">PASO {item.step}</span>
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center">
+                  <item.Icon size={17} />
                 </div>
-                <h3 className="text-sm sm:text-base font-bold text-neutral-900 mb-1.5">{item.title}</h3>
-                <p className="text-xs text-neutral-600 leading-relaxed">{item.desc}</p>
+                <span className="text-xs font-mono font-semibold text-neutral-400">{item.step}</span>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-neutral-900">{item.title}</h3>
+                <p className="text-xs text-neutral-500 mt-1 leading-relaxed">{item.desc}</p>
               </div>
             </div>
           ))}
         </div>
+      </section>
 
-        {/* Aviso informativo de cuenta requerida para compra de boletos */}
-        <div className="bg-white rounded-xl border border-neutral-200 p-6 sm:p-8 shadow-subtle flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-700">
-              <IconShieldCheck size={16} />
-              <span>Emisión Nominativa y Registro de Pasajero</span>
-            </div>
-            <h3 className="text-lg sm:text-xl font-display font-extrabold text-neutral-900">
-              Consulta horarios libremente; crea tu cuenta para comprar tus boletos
-            </h3>
-            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
-              Puedes revisar todos nuestros itinerarios, paradas intermedias, tarifas proporcionales y croquis de unidades sin registrarte. Al momento de adquirir tu pasaje, necesitarás iniciar sesión o crear tu cuenta gratuita para que el boleto electrónico QR quede registrado a tu nombre y número de cédula.
+      {/* Estado de Vías */}
+      <section id="estado-vias" className="space-y-5 scroll-mt-24">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-display font-extrabold text-neutral-900">
+              Estado de carreteras
+            </h2>
+            <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
+              Referencia sincronizada con reportes ECU 911 / MTOP.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <Link href="/busqueda">
-              <Button variant="outline" size="md">
-                <IconSearch size={15} />
-                <span>Ver Horarios y Frecuencias</span>
-              </Button>
-            </Link>
-            <Link href="/login">
-              <Button variant="primary" size="md">
-                <IconUser size={15} />
-                <span>Crear Cuenta / Iniciar Sesión</span>
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </section>
-      <section id="estado-vias" className="space-y-6 scroll-mt-24">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-neutral-200 pb-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-widest text-brand-700">
-              Información Operativa en Ruta
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-neutral-900">
-              Estado de Carreteras y Ejes Viales
-            </h2>
-          </div>
-          <span className="text-xs font-medium text-neutral-500">
-            Datos referenciales sincronizados con reportes públicos ECU 911 / MTOP
-          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1353,103 +1134,69 @@ export default function HomePage() {
             return (
               <div
                 key={item.via}
-                className="bg-white rounded-xl p-5 border border-neutral-200 shadow-subtle flex items-start gap-4"
+                className="bg-white rounded-2xl p-4 sm:p-5 border border-neutral-200/90 flex items-start gap-3.5"
               >
                 <div
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${
-                    isGreen
-                      ? 'bg-success-50 text-success-700 border-success-200'
-                      : 'bg-warning-50 text-warning-700 border-warning-200'
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    isGreen ? 'bg-success-50 text-success-700' : 'bg-warning-50 text-warning-700'
                   }`}
                 >
-                  {isGreen ? <IconCheckCircle size={18} /> : <IconAlertTriangle size={18} />}
+                  {isGreen ? <IconCheckCircle size={17} /> : <IconAlertTriangle size={17} />}
                 </div>
 
                 <div className="space-y-1 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-neutral-900">{item.via}</h3>
                     <Badge variant={isGreen ? 'success' : 'warning'}>
-                      {isGreen ? 'HABILITADA' : 'PRECAUCIÓN'}
+                      {isGreen ? 'Habilitada' : 'Precaución'}
                     </Badge>
                   </div>
                   <p className="text-xs text-neutral-600 leading-relaxed">{item.detalle}</p>
-                  <p className="text-[11px] text-neutral-400 font-medium">{item.actualizado}</p>
+                  <p className="text-[11px] text-neutral-400">{item.actualizado}</p>
                 </div>
               </div>
             );
           })}
         </div>
       </section>
+
+      {/* Nosotros y Atención al Usuario */}
       <section id="nosotros-quejas" className="scroll-mt-24">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-6 space-y-5">
-            <div className="border-b border-neutral-200 pb-3">
-              <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-neutral-900 uppercase tracking-tight">
-                NOSOTROS
-              </h2>
-            </div>
-
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 bg-white rounded-2xl border border-neutral-200/90 p-6 space-y-4">
+            <h2 className="text-xl font-display font-extrabold text-neutral-900">
+              Sobre EcuRutas
+            </h2>
             <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
-              <strong className="text-neutral-900">
-                Viaja por los principales destinos del Ecuador: Quito, Baños de Agua Santa, El Coca, Lago Agrio, Montañita, Ambato, Cuenca y Puyo.
-              </strong>{' '}
-              La Cooperativa de Transportes y Turismo EcuRutas es una organización ecuatoriana de transporte terrestre interprovincial de pasajeros con más de 60 años de operación continua. Movilizamos a más de 5 millones de pasajeros anualmente y{' '}
-              <strong className="text-neutral-900">
-                contamos con 56 agencias en todo el territorio nacional
-              </strong>
-              , integrando control de flota, boletería electrónica QR y cumplimiento estricto de las normas técnicas de la Agencia Nacional de Tránsito.{' '}
-              <Link
-                href="/busqueda"
-                className="inline-flex items-center gap-1 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold px-2.5 py-0.5 rounded ml-1 transition-colors"
-              >
-                <IconTicket size={12} />
-                <span>Pasajes de autobús</span>
-              </Link>
+              Organización ecuatoriana de transporte interprovincial con más de 60 años de operación continua, 56 agencias en todo el país y boletería electrónica QR regulada por la ANT.
             </p>
-
-            <div className="grid grid-cols-3 gap-3 pt-2">
-              <div className="rounded-lg overflow-hidden border border-neutral-200 h-28 relative">
-                <img
-                  src="/images/banos-cascada.jpg"
-                  alt="Cascada de la Virgen Baños"
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute bottom-1 left-1.5 right-1.5 bg-neutral-950/75 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded truncate">
-                  Cascada de la Virgen
-                </span>
-              </div>
-              <div className="rounded-lg overflow-hidden border border-neutral-200 h-28 relative">
-                <img
-                  src="/images/banos-basilica.jpg"
-                  alt="Santuario de Baños de Agua Santa"
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute bottom-1 left-1.5 right-1.5 bg-neutral-950/75 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded truncate">
-                  Santuario de Baños
-                </span>
-              </div>
-              <div className="rounded-lg border border-neutral-200 bg-neutral-900 h-28 p-3 text-white flex flex-col justify-between">
-                <IconShieldCheck size={20} className="text-accent-400" />
-                <div>
-                  <div className="text-xs font-bold leading-tight">Homologación ANT</div>
-                  <div className="text-[10px] text-neutral-400">Flota interprovincial</div>
-                </div>
-              </div>
+            <div className="flex items-center gap-2 text-xs text-neutral-700 pt-1">
+              <IconShieldCheck size={16} className="text-brand-700 shrink-0" />
+              <span>Flota interprovincial homologada y tarifas oficiales ANT.</span>
+            </div>
+            <div className="pt-1">
+              <Link href="/busqueda">
+                <Button variant="outline" size="sm">
+                  <IconTicket size={14} />
+                  <span>Consultar pasajes</span>
+                </Button>
+              </Link>
             </div>
           </div>
-          <div className="lg:col-span-6 bg-white rounded-xl shadow-card border border-neutral-200 p-6 sm:p-8">
-            <h3 className="text-lg sm:text-xl font-display font-extrabold text-neutral-900 uppercase tracking-tight mb-1.5">
-              QUEJAS O SUGERENCIAS
+
+          <div className="lg:col-span-7 bg-white rounded-2xl border border-neutral-200/90 p-6">
+            <h3 className="text-lg font-bold text-neutral-900">
+              Quejas o sugerencias
             </h3>
-            <p className="text-xs text-neutral-500 mb-5 leading-relaxed">
-              Canal directo de Atención al Usuario para reportar novedades en boleterías, unidades o frecuencias.
+            <p className="text-xs text-neutral-500 mb-4 mt-0.5">
+              Canal de Atención al Usuario para novedades en boleterías, unidades o frecuencias.
             </p>
 
-            <form onSubmit={handleQuejaSubmit} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <form onSubmit={handleQuejaSubmit} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="queja-nombre" className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                    Nombre y Apellido *
+                  <label htmlFor="queja-nombre" className="block text-xs font-medium text-neutral-600 mb-1">
+                    Nombre y apellido *
                   </label>
                   <input
                     id="queja-nombre"
@@ -1457,75 +1204,73 @@ export default function HomePage() {
                     placeholder="Ej. Juan Pérez"
                     value={quejaNombre}
                     onChange={(e) => setQuejaNombre(e.target.value)}
-                    className="w-full h-10 rounded-lg bg-neutral-50 border border-neutral-300 px-3 text-xs sm:text-sm text-neutral-900 placeholder-neutral-400 focus:bg-white focus:border-brand-700 focus:outline-none"
+                    className="w-full h-10 rounded-xl bg-neutral-50/70 border border-neutral-200 px-3 text-sm text-neutral-900 focus:bg-white focus:border-brand-600 focus:outline-none"
                     required
                   />
                 </div>
                 <div>
-                  <label htmlFor="queja-asunto" className="block text-[11px] font-semibold text-neutral-700 mb-1">
+                  <label htmlFor="queja-asunto" className="block text-xs font-medium text-neutral-600 mb-1">
                     Asunto *
                   </label>
                   <input
                     id="queja-asunto"
                     type="text"
-                    placeholder="Ej. Atención en ventanilla / Equipaje"
+                    placeholder="Ej. Atención en ventanilla"
                     value={quejaAsunto}
                     onChange={(e) => setQuejaAsunto(e.target.value)}
-                    className="w-full h-10 rounded-lg bg-neutral-50 border border-neutral-300 px-3 text-xs sm:text-sm text-neutral-900 placeholder-neutral-400 focus:bg-white focus:border-brand-700 focus:outline-none"
+                    className="w-full h-10 rounded-xl bg-neutral-50/70 border border-neutral-200 px-3 text-sm text-neutral-900 focus:bg-white focus:border-brand-600 focus:outline-none"
                     required
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-3.5">
-                  <div>
-                    <label htmlFor="queja-ciudad" className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                      Ciudad / Terminal *
-                    </label>
-                    <input
-                      id="queja-ciudad"
-                      type="text"
-                      placeholder="Ej. Baños / Ambato"
-                      value={quejaCiudad}
-                      onChange={(e) => setQuejaCiudad(e.target.value)}
-                      className="w-full h-10 rounded-lg bg-neutral-50 border border-neutral-300 px-3 text-xs sm:text-sm text-neutral-900 placeholder-neutral-400 focus:bg-white focus:border-brand-700 focus:outline-none"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="queja-email" className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                      Correo electrónico
-                    </label>
-                    <input
-                      id="queja-email"
-                      type="email"
-                      placeholder="usuario@correo.com"
-                      value={quejaEmail}
-                      onChange={(e) => setQuejaEmail(e.target.value)}
-                      className="w-full h-10 rounded-lg bg-neutral-50 border border-neutral-300 px-3 text-xs sm:text-sm text-neutral-900 placeholder-neutral-400 focus:bg-white focus:border-brand-700 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="queja-mensaje" className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                    Detalle del mensaje *
+                  <label htmlFor="queja-ciudad" className="block text-xs font-medium text-neutral-600 mb-1">
+                    Ciudad / Terminal *
                   </label>
-                  <textarea
-                    id="queja-mensaje"
-                    placeholder="Indica número de disco, ruta o detalle de tu sugerencia..."
-                    rows={4}
-                    value={quejaMensaje}
-                    onChange={(e) => setQuejaMensaje(e.target.value)}
-                    className="w-full min-h-[104px] rounded-lg bg-neutral-50 border border-neutral-300 p-3 text-xs sm:text-sm text-neutral-900 placeholder-neutral-400 focus:bg-white focus:border-brand-700 focus:outline-none resize-y"
+                  <input
+                    id="queja-ciudad"
+                    type="text"
+                    placeholder="Ej. Baños / Ambato"
+                    value={quejaCiudad}
+                    onChange={(e) => setQuejaCiudad(e.target.value)}
+                    className="w-full h-10 rounded-xl bg-neutral-50/70 border border-neutral-200 px-3 text-sm text-neutral-900 focus:bg-white focus:border-brand-600 focus:outline-none"
                     required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="queja-email" className="block text-xs font-medium text-neutral-600 mb-1">
+                    Correo electrónico
+                  </label>
+                  <input
+                    id="queja-email"
+                    type="email"
+                    placeholder="usuario@correo.com"
+                    value={quejaEmail}
+                    onChange={(e) => setQuejaEmail(e.target.value)}
+                    className="w-full h-10 rounded-xl bg-neutral-50/70 border border-neutral-200 px-3 text-sm text-neutral-900 focus:bg-white focus:border-brand-600 focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end pt-2">
-                <Button type="submit" variant="primary" size="md">
+              <div>
+                <label htmlFor="queja-mensaje" className="block text-xs font-medium text-neutral-600 mb-1">
+                  Mensaje *
+                </label>
+                <textarea
+                  id="queja-mensaje"
+                  placeholder="Indica disco, ruta o detalle..."
+                  rows={3}
+                  value={quejaMensaje}
+                  onChange={(e) => setQuejaMensaje(e.target.value)}
+                  className="w-full rounded-xl bg-neutral-50/70 border border-neutral-200 p-3 text-sm text-neutral-900 focus:bg-white focus:border-brand-600 focus:outline-none resize-y"
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" size="sm">
                   Enviar comunicación
                 </Button>
               </div>
@@ -1533,27 +1278,26 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-      <section id="preguntas-frecuentes" className="grid grid-cols-1 lg:grid-cols-12 gap-8 scroll-mt-24">
-        <div className="lg:col-span-5 bg-white rounded-xl border border-neutral-200 p-6 sm:p-7 shadow-subtle flex flex-col justify-between space-y-6">
+
+      {/* Opiniones y Preguntas Frecuentes */}
+      <section id="preguntas-frecuentes" className="grid grid-cols-1 lg:grid-cols-12 gap-6 scroll-mt-24">
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-neutral-200/90 p-6 flex flex-col justify-between space-y-5">
           <div>
-            <span className="text-xs font-bold uppercase tracking-widest text-brand-700">
-              Calidad de Servicio
-            </span>
-            <h2 className="text-xl sm:text-2xl font-display font-extrabold text-neutral-900 mt-0.5">
-              Opiniones de Pasajeros
+            <h2 className="text-xl font-display font-extrabold text-neutral-900">
+              Opiniones de pasajeros
             </h2>
+            <p className="text-xs text-neutral-500 mt-0.5">Experiencias verificadas en ruta.</p>
           </div>
 
-          <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-5 space-y-3">
-            <Badge variant="success">{TESTIMONIALS[activeTestimonial].fecha}</Badge>
+          <div className="bg-neutral-50/80 border border-neutral-200/80 rounded-xl p-4 space-y-2.5">
             <p className="text-xs sm:text-sm text-neutral-700 leading-relaxed">
               &ldquo;{TESTIMONIALS[activeTestimonial].comentario}&rdquo;
             </p>
-            <div className="pt-2 border-t border-neutral-200/80">
+            <div className="pt-2 border-t border-neutral-200/70">
               <div className="text-xs font-bold text-neutral-900">
                 {TESTIMONIALS[activeTestimonial].nombre}
               </div>
-              <div className="text-[11px] text-neutral-500 font-medium">
+              <div className="text-[11px] text-neutral-500">
                 {TESTIMONIALS[activeTestimonial].ciudad}
               </div>
             </div>
@@ -1600,31 +1344,26 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="lg:col-span-7 space-y-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-widest text-brand-700">
-              Información al Viajero
-            </span>
-            <h2 className="text-xl sm:text-2xl font-display font-extrabold text-neutral-900 mt-0.5">
-              Preguntas Frecuentes
-            </h2>
-          </div>
+        <div className="lg:col-span-7 space-y-3">
+          <h2 className="text-xl font-display font-extrabold text-neutral-900">
+            Preguntas frecuentes
+          </h2>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {FAQ_ITEMS.map((faq, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
                 <div
                   key={faq.pregunta}
-                  className="bg-white rounded-xl border border-neutral-200 overflow-hidden shadow-subtle"
+                  className="bg-white rounded-xl border border-neutral-200/90 overflow-hidden"
                 >
                   <button
                     type="button"
                     onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                     aria-expanded={isOpen}
-                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-neutral-50 transition-colors"
+                    className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-neutral-50 transition-colors"
                   >
-                    <span className="text-xs sm:text-sm font-bold text-neutral-900">
+                    <span className="text-xs sm:text-sm font-semibold text-neutral-900">
                       {faq.pregunta}
                     </span>
                     <span className="text-brand-700 font-bold text-base">
@@ -1632,7 +1371,7 @@ export default function HomePage() {
                     </span>
                   </button>
                   {isOpen && (
-                    <div className="px-5 pb-4 text-xs text-neutral-600 leading-relaxed border-t border-neutral-100 pt-3">
+                    <div className="px-4 pb-3.5 text-xs text-neutral-600 leading-relaxed border-t border-neutral-100 pt-2.5">
                       {faq.respuesta}
                     </div>
                   )}
@@ -1642,72 +1381,70 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-      <section id="contacto-agencias" className="space-y-6 scroll-mt-24">
-        <div className="border-b border-neutral-200 pb-4">
-          <span className="text-xs font-bold uppercase tracking-widest text-brand-700">
-            Puntos de Atención Presencial
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-neutral-900">
-            Boleterías y Terminales Terrestres
+
+      {/* Boleterías y Terminales */}
+      <section id="contacto-agencias" className="space-y-4 scroll-mt-24">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-display font-extrabold text-neutral-900">
+            Boleterías y terminales
           </h2>
+          <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
+            Puntos de atención presencial en las principales ciudades.
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
           {AGENCIES_DIRECTORY.map((ag) => (
             <div
               key={ag.ciudad}
-              className="bg-white rounded-xl p-5 border border-neutral-200 shadow-subtle hover:border-neutral-300 transition-all space-y-2.5"
+              className="bg-white rounded-2xl p-4 border border-neutral-200/90 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center">
-                <IconMapPin size={17} />
-              </div>
-              <h3 className="text-sm font-bold text-neutral-900">{ag.ciudad}</h3>
-              <p className="text-xs text-neutral-600 leading-relaxed">{ag.direccion}</p>
-              <p className="text-xs font-bold text-brand-700 inline-flex items-center gap-1.5">
-                <IconPhone size={13} />
+              <h3 className="text-xs font-bold text-neutral-900">{ag.ciudad}</h3>
+              <p className="text-[11px] text-neutral-600 leading-relaxed">{ag.direccion}</p>
+              <p className="text-xs font-semibold text-brand-700 inline-flex items-center gap-1">
+                <IconPhone size={12} />
                 <span>{ag.telefono}</span>
               </p>
-              <p className="text-[11px] text-neutral-400 font-medium flex items-center gap-1">
-                <IconClock size={12} />
+              <p className="text-[11px] text-neutral-400 flex items-center gap-1">
+                <IconClock size={11} />
                 <span>{ag.horario}</span>
               </p>
             </div>
           ))}
         </div>
       </section>
-      <section className="space-y-5 pt-4 border-t border-neutral-200">
+
+      {/* Portales Operativos por Rol */}
+      <section className="space-y-4 pt-4 border-t border-neutral-200/80">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-brand-700">
-            Módulos de Gestión Interna
-          </span>
-          <h2 className="text-2xl font-display font-extrabold text-neutral-900 tracking-tight">
-            Portales Operativos por Rol
+          <h2 className="text-xl font-display font-extrabold text-neutral-900 tracking-tight">
+            Portales operativos por rol
           </h2>
-          <p className="text-xs sm:text-sm text-neutral-500">
-            Acceso directo a los paneles de administración, flota, ventanilla, control de abordaje QR y auditoría:
+          <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
+            Acceso directo a los módulos de gestión interna y auditoría.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {roles.map((item) => (
             <Card
               key={item.rol}
-              className={`hover:shadow-lg transition-all flex flex-col justify-between ${item.accentBorder}`}
+              className="hover:shadow-md transition-all flex flex-col justify-between rounded-2xl border border-neutral-200/90"
             >
-              <CardHeader>
-                <div className="flex items-center justify-between mb-2">
-                  <div className={`w-10 h-10 rounded-lg border flex items-center justify-center ${item.iconStyle}`}>
-                    <item.Icon size={19} />
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className={`w-9 h-9 rounded-xl border flex items-center justify-center ${item.iconStyle}`}>
+                    <item.Icon size={17} />
                   </div>
                   <Badge variant={item.rol}>{item.badge}</Badge>
                 </div>
-                <CardTitle>{item.title}</CardTitle>
-                <CardDescription>{item.desc}</CardDescription>
+                <CardTitle className="text-base">{item.title}</CardTitle>
+                <CardDescription className="text-xs">{item.desc}</CardDescription>
               </CardHeader>
               <CardContent className="pt-0">
                 <Link href={item.path} className="w-full block">
-                  <Button variant="outline" size="sm" className="w-full font-bold">
-                    <span>Acceder al módulo</span>
+                  <Button variant="outline" size="sm" className="w-full font-semibold">
+                    <span>Acceder</span>
                     <IconArrowRight size={14} />
                   </Button>
                 </Link>
@@ -1715,22 +1452,22 @@ export default function HomePage() {
             </Card>
           ))}
 
-          <Card className="hover:shadow-lg transition-all flex flex-col justify-between border-t-4 border-t-brand-700">
-            <CardHeader>
-              <div className="flex items-center justify-between mb-2">
-                <div className="w-10 h-10 rounded-lg bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center">
-                  <IconBarChart size={19} />
+          <Card className="hover:shadow-md transition-all flex flex-col justify-between rounded-2xl border border-neutral-200/90">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center">
+                  <IconBarChart size={17} />
                 </div>
                 <Badge variant="admin">AUDITORÍA</Badge>
               </div>
-              <CardTitle>Reportes Financieros e ITIL</CardTitle>
-              <CardDescription>
-                Indicadores de recaudación, factor de ocupación por unidad y registro de cambios RFC.
+              <CardTitle className="text-base">Reportes Financieros e ITIL</CardTitle>
+              <CardDescription className="text-xs">
+                Indicadores de recaudación, ocupación y registro de cambios RFC.
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-0">
               <Link href="/reportes" className="w-full block">
-                <Button variant="outline" size="sm" className="w-full font-bold">
+                <Button variant="outline" size="sm" className="w-full font-semibold">
                   <span>Consultar reportes</span>
                   <IconArrowRight size={14} />
                 </Button>

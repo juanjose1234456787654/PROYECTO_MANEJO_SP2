@@ -214,32 +214,29 @@ export function GaleriaFlota({
       }`}
     >
       {!cooperativaActiva ? (
-        /* VISTA 1: "Todas las cooperativas" -> Franja de tarjetas por cooperativa */
-        <div className="bg-white rounded-2xl border border-neutral-200 p-4 sm:p-5 shadow-xs space-y-3.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        /* VISTA 1: "Todas las cooperativas" -> Franja compacta y limpia de tarjetas por cooperativa */
+        <div className="bg-white rounded-2xl border border-neutral-200/90 p-4 sm:p-5 space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
             <div>
-              <span className="text-[11px] font-black uppercase tracking-wider text-brand-700 block">
-                Unidades homologadas ANT
-              </span>
-              <h2 className="text-base sm:text-lg font-extrabold text-neutral-900 tracking-tight">
-                Flota por Cooperativa de Transporte
+              <h2 className="text-sm sm:text-base font-bold text-neutral-900">
+                Flota por Cooperativa
               </h2>
+              <p className="text-xs text-neutral-500">
+                Selecciona una cooperativa para filtrar sus horarios y ver sus unidades
+              </p>
             </div>
-            <p className="text-xs text-neutral-500">
-              Selecciona una cooperativa para filtrar sus horarios y ver su flota en detalle
-            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
             {cooperativasPortada.map(({ cooperativa, portada, resumenBus }) => (
               <button
                 key={cooperativa.id}
                 type="button"
                 onClick={() => onSelectCooperativa(cooperativa.id)}
                 aria-label={`Ver flota y horarios de ${cooperativa.nombre}`}
-                className="group text-left bg-neutral-50 hover:bg-white rounded-xl border border-neutral-200 hover:border-brand-400 overflow-hidden transition-all shadow-2xs hover:shadow-md focus:outline-none focus:ring-2 focus:ring-brand-500 flex flex-col justify-between"
+                className="group text-left bg-neutral-50/70 hover:bg-white rounded-xl border border-neutral-200/90 hover:border-brand-400 overflow-hidden transition-all hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500 flex flex-col justify-between"
               >
-                <div className="relative w-full aspect-video bg-neutral-200 overflow-hidden">
+                <div className="relative w-full aspect-video bg-neutral-100 overflow-hidden">
                   {portada ? (
                     <>
                       {!loadedImages[portada.src] && (
@@ -258,19 +255,16 @@ export function GaleriaFlota({
                     </>
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center p-3 text-center text-[11px] text-neutral-500 font-medium">
-                      Pronto verás aquí la flota de {cooperativa.nombre}
+                      Flota de {cooperativa.nombre}
                     </div>
                   )}
                 </div>
 
-                <div className="p-3 space-y-1">
-                  <div className="text-xs font-extrabold text-neutral-900 group-hover:text-brand-700 transition-colors line-clamp-1">
+                <div className="p-2.5 space-y-0.5">
+                  <div className="text-xs font-bold text-neutral-900 group-hover:text-brand-700 transition-colors line-clamp-1">
                     {cooperativa.nombre}
                   </div>
-                  <p className="text-[11px] text-neutral-600 line-clamp-1">{resumenBus}</p>
-                  <span className="inline-block text-[11px] font-bold text-brand-700 pt-0.5">
-                    Filtrar frecuencias ➔
-                  </span>
+                  <p className="text-[11px] text-neutral-500 line-clamp-1">{resumenBus}</p>
                 </div>
               </button>
             ))}
@@ -278,18 +272,15 @@ export function GaleriaFlota({
         </div>
       ) : (
         /* VISTA 2: Una cooperativa seleccionada -> Bloque "Flota de {nombre}" */
-        <div className="bg-white rounded-2xl border border-neutral-200 p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl border border-neutral-200/90 p-4 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-100 pb-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-black uppercase tracking-wider text-brand-700">
-                   Cooperativa Seleccionada
-                </span>
+                <h2 className="text-base sm:text-lg font-bold text-neutral-900">
+                  Flota de {cooperativaActiva.nombre}
+                </h2>
                 <Badge variant="cooperativa">Flota Autorizada</Badge>
               </div>
-              <h2 className="text-lg sm:text-xl font-black text-neutral-900 tracking-tight mt-0.5">
-                Flota de {cooperativaActiva.nombre}
-              </h2>
             </div>
 
             <div className="flex items-center gap-2">
@@ -297,7 +288,7 @@ export function GaleriaFlota({
                 variant="outline"
                 size="sm"
                 onClick={() => onSelectCooperativa('')}
-                className="text-xs font-bold"
+                className="text-xs font-semibold"
               >
                 Ver todas las cooperativas
               </Button>

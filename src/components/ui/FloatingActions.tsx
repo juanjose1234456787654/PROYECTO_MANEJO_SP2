@@ -28,25 +28,25 @@ export function FloatingActions() {
   return (
     <>
       <div
-        className="fixed top-0 left-0 right-0 h-1 z-[60] bg-transparent pointer-events-none"
+        className="fixed top-0 left-0 right-0 h-0.5 z-[60] bg-transparent pointer-events-none"
         aria-hidden="true"
       >
         <div
-          className="h-full bg-brand-700 transition-all duration-150"
+          className="h-full bg-brand-700/80 transition-all duration-150"
           style={{ width: `${scrollProgress}%` }}
         />
       </div>
 
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2.5">
+      <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
         {showBackToTop && (
           <button
             type="button"
             onClick={scrollToTop}
             aria-label="Volver al inicio de la página"
             title="Volver arriba"
-            className="w-10 h-10 rounded-lg bg-white text-brand-700 border border-brand-200 shadow-md hover:bg-brand-700 hover:text-white transition-all duration-150 flex items-center justify-center active:scale-95"
+            className="w-10 h-10 rounded-full bg-white/95 text-neutral-700 border border-neutral-200 shadow-sm hover:border-brand-300 hover:text-brand-700 transition-all flex items-center justify-center active:scale-95"
           >
-            <IconArrowUp size={18} />
+            <IconArrowUp size={16} />
           </button>
         )}
 
@@ -55,13 +55,10 @@ export function FloatingActions() {
           target="_blank"
           rel="noreferrer"
           aria-label="Atención al pasajero por WhatsApp"
-          title="Central de atención por WhatsApp"
-          className="flex items-center gap-2 bg-brand-700 hover:bg-brand-800 text-white px-4 py-2.5 rounded-lg shadow-lg border border-brand-800 transition-all duration-150 active:scale-95"
+          title="Atención por WhatsApp"
+          className="w-11 h-11 rounded-full flex items-center justify-center bg-brand-700 hover:bg-brand-800 text-white shadow-md transition-all active:scale-95"
         >
-          <IconMessageCircle size={17} />
-          <span className="text-xs font-bold tracking-wide hidden sm:inline">
-            Central WhatsApp
-          </span>
+          <IconMessageCircle size={18} />
         </a>
       </div>
     </>

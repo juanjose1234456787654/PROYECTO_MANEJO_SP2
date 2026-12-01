@@ -50,8 +50,9 @@ export default function ChoferPage() {
     timestamp?: string;
   } | null>(null);
 
-  // Control de viaje y modales
+  // Control de viaje, pestaña activa y modales
   const [viajeOperando, setViajeOperando] = useState(false);
+  const [panelActivo, setPanelActivo] = useState<'abordaje' | 'bitacora'>('abordaje');
   const [modalVentaOpen, setModalVentaOpen] = useState(false);
   const [modalFinOpen, setModalFinOpen] = useState(false);
   const [observacionFin, setObservacionFin] = useState('');
@@ -541,28 +542,28 @@ export default function ChoferPage() {
   const viajeCompletado = estadoViajeActual === 'completada' || Boolean(currentRuta?.completada);
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
       {/* Contenedor oculto para html5-qrcode */}
       <div id="qr-reader-file-temp" className="hidden" />
 
-      {/* Encabezado y Selector de Chofer */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-neutral-200 pb-6">
+      {/* Encabezado y Selector de Viaje */}
+      <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-4 border-b border-neutral-200/80 pb-4">
         <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-3xl font-black text-neutral-900 tracking-tight">
-              Sección de Chofer: QR, Viaje y Venta a Bordo
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 tracking-tight">
+              Panel de Chofer
             </h1>
-            <Badge variant="chofer">ROL CHOFER</Badge>
+            <Badge variant="chofer">Chofer</Badge>
           </div>
-          <p className="text-sm text-neutral-600 mt-1">
-            Operador activo: <strong className="text-neutral-900">{choferNombre}</strong> | Validación de boletos en tiempo real, registro en bitácora y emisión directa.
+          <p className="text-xs sm:text-sm text-neutral-500 mt-1">
+            Operador: <strong className="text-neutral-800">{choferNombre}</strong> · Validación QR, viaje, venta a bordo y bitácora.
           </p>
         </div>
 
         {/* Selector de Ruta Asignada */}
         <div className="w-full sm:w-80">
-          <label className="block text-xs font-bold text-neutral-600 uppercase mb-1">
-            Viaje Asignado:
+          <label className="block text-xs font-medium text-neutral-500 mb-1">
+            Viaje asignado
           </label>
           <select
             value={selectedRutaId}
@@ -570,7 +571,7 @@ export default function ChoferPage() {
               setSelectedRutaId(e.target.value);
               setScanResult(null);
             }}
-            className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-white font-bold text-brand-900 focus:ring-2 focus:ring-brand-500"
+            className="w-full text-sm border border-neutral-200 rounded-xl px-3 py-2 bg-white font-semibold text-neutral-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
           >
             <option value="TODAS">Todos los viajes con boletos ({boletos.length} boletos)</option>
             {rutas.map((r) => {
@@ -580,74 +581,64 @@ export default function ChoferPage() {
               const asignadoChofer = currentChoferId && r.choferId === currentChoferId;
               return (
                 <option key={r.id} value={r.id}>
-                  {asignadoChofer ? '★ ' : ''}{f?.origen} ➔ {f?.destino} ({f?.hora}) | Bus #{b?.numero} ({count} pasaj.)
+                  {asignadoChofer ? '★ ' : ''}{f?.origen} → {f?.destino} ({f?.hora}) · Bus #{b?.numero} ({count})
                 </option>
               );
             })}
           </select>
           {selectedRutaId !== 'TODAS' && currentRuta?.choferId && currentChoferId && currentRuta.choferId !== currentChoferId && (
             <span className="text-[11px] text-amber-600 font-medium mt-1 block">
-              ℹ Ruta compartida o sin asignación exclusiva a tu perfil.
+              Ruta compartida o sin asignación exclusiva.
             </span>
           )}
         </div>
       </div>
 
-      {/* Resumen del Viaje Activo y Controles de Inicio / Fin */}
-      <div className="bg-neutral-900 text-white p-6 rounded-3xl shadow-xl">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-center">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-brand-400 uppercase tracking-wider">
+      {/* Resumen Operativo del Viaje y Controles Principales */}
+      <div className="bg-white border border-neutral-200/90 rounded-2xl p-5 shadow-xs">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          <div className="md:col-span-4 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-brand-700">
                 {currentCoop?.nombre || 'Cooperativa'}
               </span>
-              {viajeEnCurso && <Badge variant="warning">EN CURSO</Badge>}
-              {viajeCompletado && <Badge variant="neutral">FINALIZADO</Badge>}
-              {!viajeEnCurso && !viajeCompletado && <Badge variant="info">PROGRAMADO</Badge>}
+              {viajeEnCurso && <Badge variant="warning">En curso</Badge>}
+              {viajeCompletado && <Badge variant="neutral">Finalizado</Badge>}
+              {!viajeEnCurso && !viajeCompletado && <Badge variant="info">Programado</Badge>}
             </div>
-            <div className="text-2xl font-black mt-1">
-              {currentFrec?.origen} ➔ {currentFrec?.destino}
+            <div className="text-xl font-extrabold text-neutral-900">
+              {currentFrec ? `${currentFrec.origen} → ${currentFrec.destino}` : 'Todos los viajes'}
             </div>
-            <div className="text-xs text-neutral-300 mt-0.5">
-              Hora: <strong>{currentFrec?.hora}</strong> | Fecha: <strong>{currentRuta?.fecha}</strong>
-            </div>
+            <p className="text-xs text-neutral-500">
+              {currentFrec?.hora || '—'} · {currentRuta?.fecha || '—'} · Bus #{currentBus?.numero || '—'}{' '}
+              <span className="font-mono text-neutral-600">({currentBus?.placa || 'N/A'})</span>
+            </p>
           </div>
 
-          <div>
-            <div className="text-xs font-bold text-neutral-400 uppercase tracking-wider">Unidad Asignada</div>
-            <div className="text-xl font-bold mt-1 text-white">
-              Bus #{currentBus?.numero} <span className="font-mono text-sm text-accent-400">({currentBus?.placa})</span>
-            </div>
-            <div className="text-xs text-neutral-300">{currentBus?.marca} {currentBus?.carroceria}</div>
-          </div>
-
-          <div className="bg-neutral-800/80 p-4 rounded-2xl border border-neutral-700">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-xs font-bold uppercase text-neutral-300">
-                Progreso de Abordaje
-              </span>
-              <span className="text-sm font-black text-success-400">
-                {abordadosCount} de {pasajerosRuta.length} Pasajeros ({porcentajeAbordaje}%)
+          <div className="md:col-span-4 bg-neutral-50 px-4 py-3 rounded-xl border border-neutral-200/80">
+            <div className="flex justify-between items-center mb-1.5 text-xs">
+              <span className="font-medium text-neutral-600">Abordaje</span>
+              <span className="font-bold text-neutral-900">
+                {abordadosCount} / {pasajerosRuta.length} ({porcentajeAbordaje}%)
               </span>
             </div>
-            <div className="w-full bg-neutral-700 h-3 rounded-full overflow-hidden">
+            <div className="w-full bg-neutral-200 h-2 rounded-full overflow-hidden">
               <div
-                className="bg-success-500 h-full rounded-full transition-all duration-500"
+                className="bg-success-600 h-full rounded-full transition-all duration-500"
                 style={{ width: `${porcentajeAbordaje}%` }}
               />
             </div>
           </div>
 
-          {/* Botones de acción del viaje y venta a bordo */}
-          <div className="flex flex-col gap-2">
+          <div className="md:col-span-4 flex flex-col sm:flex-row md:justify-end gap-2">
             {!viajeEnCurso && !viajeCompletado && (
               <Button
                 variant="primary"
                 onClick={handleIniciarViaje}
                 disabled={viajeOperando || selectedRutaId === 'TODAS'}
-                className="w-full font-bold shadow-md"
+                className="font-semibold"
               >
-                ▶ Iniciar Viaje
+                ▶ Iniciar viaje
               </Button>
             )}
             {viajeEnCurso && (
@@ -655,9 +646,9 @@ export default function ChoferPage() {
                 variant="danger"
                 onClick={() => setModalFinOpen(true)}
                 disabled={viajeOperando}
-                className="w-full font-bold shadow-md"
+                className="font-semibold"
               >
-                ⏹ Finalizar Viaje
+                ⏹ Finalizar viaje
               </Button>
             )}
             <Button
@@ -667,60 +658,101 @@ export default function ChoferPage() {
                 setModalVentaOpen(true);
               }}
               disabled={selectedRutaId === 'TODAS'}
-              className="w-full font-bold bg-neutral-800 text-white hover:bg-neutral-700 border-neutral-600"
+              className="font-semibold"
             >
-              🏷 Venta a Bordo
+              + Venta a bordo
             </Button>
           </div>
         </div>
       </div>
 
-      {/* Zona Central: Escáner QR y Lista de Pasajeros */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-1 space-y-4">
-          <Card className="border border-neutral-200 shadow-sm overflow-hidden">
-            <CardHeader className="bg-neutral-50 border-b border-neutral-100">
-              <CardTitle className="text-base font-black text-neutral-900">
-                Lector y Validador de QR
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Escanea el código con la cámara, sube un archivo o ingresa el código manual.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-4 space-y-4">
-              {/* Visualización de Cámara */}
-              <div className="relative aspect-video bg-neutral-950 rounded-xl overflow-hidden flex items-center justify-center border border-neutral-800">
-                {scannerActive ? (
-                  <video
-                    ref={videoRef}
-                    playsInline
-                    muted
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="text-center p-4 space-y-2">
-                    <div className="w-12 h-12 rounded-full bg-neutral-800 text-neutral-400 flex items-center justify-center mx-auto text-xl">
-                      📷
-                    </div>
-                    <p className="text-xs text-neutral-400 font-medium">
-                      Cámara desactivada
-                    </p>
-                  </div>
-                )}
-                {scannerActive && (
-                  <div className="absolute inset-0 border-2 border-brand-500/50 pointer-events-none animate-pulse" />
-                )}
-              </div>
+      {/* Navegación segmentada para reducir carga visual */}
+      <div className="inline-flex rounded-xl bg-neutral-100 p-1 border border-neutral-200/80" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={panelActivo === 'abordaje'}
+          onClick={() => setPanelActivo('abordaje')}
+          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            panelActivo === 'abordaje'
+              ? 'bg-white text-neutral-900 shadow-xs'
+              : 'text-neutral-600 hover:text-neutral-900'
+          }`}
+        >
+          Validación QR y Pasajeros ({pasajerosAbordados.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={panelActivo === 'bitacora'}
+          onClick={() => setPanelActivo('bitacora')}
+          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            panelActivo === 'bitacora'
+              ? 'bg-white text-neutral-900 shadow-xs'
+              : 'text-neutral-600 hover:text-neutral-900'
+          }`}
+        >
+          Bitácora y Escalas ({bitacora.length})
+        </button>
+      </div>
 
-              {/* Botón de Cámara y Selector de Dispositivo */}
-              <div className="space-y-2">
-                <Button
-                  variant={scannerActive ? 'danger' : 'primary'}
-                  className="w-full font-bold"
-                  onClick={toggleCameraScanner}
-                >
-                  {scannerActive ? 'Detener Cámara' : 'Abrir Cámara para Escanear'}
-                </Button>
+      {/* PANEL 1: Validación QR y Pasajeros Abordados */}
+      {panelActivo === 'abordaje' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5">
+            <Card className="border border-neutral-200/90 shadow-xs overflow-hidden rounded-2xl">
+              <CardHeader className="bg-white border-b border-neutral-100 py-4">
+                <CardTitle className="text-base font-bold text-neutral-900">
+                  Validador de boletos QR
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Escanea con cámara, carga una imagen o ingresa el código manual.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-4 sm:p-5 space-y-4">
+                {/* Visualización de Cámara */}
+                <div className="relative aspect-video bg-neutral-950 rounded-xl overflow-hidden flex items-center justify-center border border-neutral-800">
+                  {scannerActive ? (
+                    <video
+                      ref={videoRef}
+                      playsInline
+                      muted
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="text-center p-4 space-y-1.5">
+                      <p className="text-xs text-neutral-400 font-medium">
+                        Cámara en espera
+                      </p>
+                      <p className="text-[11px] text-neutral-500">
+                        Activa la cámara para leer boletos al abordar
+                      </p>
+                    </div>
+                  )}
+                  {scannerActive && (
+                    <div className="absolute inset-0 border-2 border-brand-500/50 pointer-events-none animate-pulse" />
+                  )}
+                </div>
+
+                {/* Botón de Cámara y Selector de Dispositivo */}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button
+                    variant={scannerActive ? 'danger' : 'primary'}
+                    className="flex-1 font-semibold"
+                    onClick={toggleCameraScanner}
+                  >
+                    {scannerActive ? 'Detener cámara' : 'Activar cámara'}
+                  </Button>
+                  <label className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-xs font-semibold text-neutral-700 cursor-pointer transition-colors">
+                    Subir imagen QR
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleScanImageFile}
+                    />
+                  </label>
+                </div>
 
                 {availableCameras.length > 1 && (
                   <select
@@ -729,7 +761,7 @@ export default function ChoferPage() {
                       setSelectedCameraId(e.target.value);
                       if (scannerActive) startWebcamWithId(e.target.value);
                     }}
-                    className="w-full text-xs border border-neutral-300 rounded-md p-1.5"
+                    className="w-full text-xs border border-neutral-200 rounded-xl p-2 bg-white"
                   >
                     {availableCameras.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -738,200 +770,104 @@ export default function ChoferPage() {
                     ))}
                   </select>
                 )}
-              </div>
 
-              {/* Carga por Archivo */}
-              <div className="text-center pt-2 border-t border-neutral-100">
-                <label className="text-xs font-bold text-brand-600 hover:text-brand-800 cursor-pointer">
-                  📁 Cargar imagen de QR desde archivo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleScanImageFile}
-                  />
-                </label>
-              </div>
-
-              {/* Ingreso Manual */}
-              <div className="pt-2 border-t border-neutral-100">
-                <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
-                  Ingreso Manual de Token / Código:
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={qrInput}
-                    onChange={(e) => setQrInput(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleValidateTicket(qrInput)}
-                    placeholder="ECU-BOL-... o firma HMAC"
-                    className="flex-1 text-xs border border-neutral-300 rounded-lg px-2.5 py-1.5"
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleValidateTicket(qrInput)}
-                  >
-                    Validar
-                  </Button>
-                </div>
-              </div>
-
-              {/* Feedback Visual del Escaneo */}
-              {scanResult && (
-                <div
-                  className={`p-3 rounded-xl border text-xs font-medium space-y-1 ${
-                    scanResult.tipo === 'exito'
-                      ? 'bg-success-50 border-success-300 text-success-900'
-                      : scanResult.tipo === 'advertencia'
-                      ? 'bg-amber-50 border-amber-300 text-amber-900'
-                      : 'bg-red-50 border-red-300 text-red-900'
-                  }`}
-                >
-                  <div className="flex items-center justify-between font-bold">
-                    <span>
-                      {scanResult.tipo === 'exito' && '✅ ABORDAJE APROBADO'}
-                      {scanResult.tipo !== 'exito' && scanResult.statusType === 'YA_USADO' && '⚠️ RECHAZADO (BOLETO YA USADO)'}
-                      {scanResult.tipo !== 'exito' &&
-                        (scanResult.statusType === 'PENDIENTE_PAGO' || scanResult.statusType === 'NO_APROBADO') &&
-                        '⏳ RECHAZADO (PAGO NO APROBADO · RFC-009)'}
-                      {scanResult.tipo !== 'exito' && scanResult.statusType === 'EXPIRADO' && '⏰ RECHAZADO (BOLETO EXPIRADO)'}
-                      {scanResult.tipo !== 'exito' &&
-                        !['YA_USADO', 'PENDIENTE_PAGO', 'NO_APROBADO', 'EXPIRADO'].includes(scanResult.statusType || '') &&
-                        '❌ RECHAZADO'}
-                    </span>
-                    {scanResult.timestamp && (
-                      <span className="font-mono text-[10px] opacity-75">{scanResult.timestamp}</span>
-                    )}
+                {/* Ingreso Manual */}
+                <div className="pt-3 border-t border-neutral-100">
+                  <label className="block text-xs font-medium text-neutral-600 mb-1.5">
+                    Código o token manual
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={qrInput}
+                      onChange={(e) => setQrInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleValidateTicket(qrInput)}
+                      placeholder="ECU-BOL-... o firma HMAC"
+                      className="flex-1 text-xs border border-neutral-200 rounded-xl px-3 py-2 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleValidateTicket(qrInput)}
+                    >
+                      Validar
+                    </Button>
                   </div>
-                  <p>{scanResult.mensaje}</p>
-                  {scanResult.boleto && (
-                    <div className="mt-2 pt-2 border-t border-current/20 text-[11px] space-y-0.5">
-                      <div>Pasajero: <strong>{scanResult.boleto.pasajeroNombre || 'N/A'}</strong></div>
-                      <div>Cédula: <strong>{scanResult.boleto.pasajeroCedula || 'N/A'}</strong></div>
-                      <div>Asiento: <strong>#{scanResult.boleto.asiento}</strong></div>
-                      {scanResult.boleto.abordadoAt && (
-                        <div>Hora abordaje: <strong>{new Date(scanResult.boleto.abordadoAt).toLocaleTimeString()}</strong></div>
+                </div>
+
+                {/* Feedback Visual del Escaneo */}
+                {scanResult && (
+                  <div
+                    className={`p-3.5 rounded-xl border text-xs font-medium space-y-1.5 ${
+                      scanResult.tipo === 'exito'
+                        ? 'bg-success-50 border-success-300 text-success-900'
+                        : scanResult.tipo === 'advertencia'
+                        ? 'bg-amber-50 border-amber-300 text-amber-900'
+                        : 'bg-red-50 border-red-300 text-red-900'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span>
+                        {scanResult.tipo === 'exito' && '✅ Abordaje aprobado'}
+                        {scanResult.tipo !== 'exito' && scanResult.statusType === 'YA_USADO' && '⚠️ Rechazado (boleto ya usado)'}
+                        {scanResult.tipo !== 'exito' &&
+                          (scanResult.statusType === 'PENDIENTE_PAGO' || scanResult.statusType === 'NO_APROBADO') &&
+                          '⏳ Rechazado (pago no aprobado · RFC-009)'}
+                        {scanResult.tipo !== 'exito' && scanResult.statusType === 'EXPIRADO' && '⏰ Rechazado (boleto expirado)'}
+                        {scanResult.tipo !== 'exito' &&
+                          !['YA_USADO', 'PENDIENTE_PAGO', 'NO_APROBADO', 'EXPIRADO'].includes(scanResult.statusType || '') &&
+                          '❌ Rechazado'}
+                      </span>
+                      {scanResult.timestamp && (
+                        <span className="font-mono text-[10px] opacity-75">{scanResult.timestamp}</span>
                       )}
                     </div>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Paradas Intermedias */}
-          {rutaParadas.length > 0 && (
-            <Card className="border border-neutral-200 shadow-sm">
-              <CardHeader className="bg-neutral-50 border-b border-neutral-100 py-3">
-                <CardTitle className="text-sm font-black text-neutral-900">
-                  Escalas Intermedias del Viaje
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-3">
-                <div className="space-y-2">
-                  {rutaParadas.map((p) => {
-                    const horaRegistrada = paradasVisitadas[p.id];
-                    return (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-neutral-50 border border-neutral-200 text-xs"
-                      >
-                        <div>
-                          <div className="font-bold text-neutral-900">{p.ciudad}</div>
-                          <div className="text-[10px] text-neutral-500">Orden de escala: #{p.orden}</div>
-                        </div>
-                        {horaRegistrada ? (
-                          <Badge variant="success">Llegada: {horaRegistrada}</Badge>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleRegistrarParada(p.id)}
-                            className="text-[10px] h-7 px-2"
-                          >
-                            Registrar Llegada
-                          </Button>
+                    <p>{scanResult.mensaje}</p>
+                    {scanResult.boleto && (
+                      <div className="mt-2 pt-2 border-t border-current/15 text-[11px] grid grid-cols-2 gap-1">
+                        <div>Pasajero: <strong>{scanResult.boleto.pasajeroNombre || 'N/A'}</strong></div>
+                        <div>Asiento: <strong>#{scanResult.boleto.asiento}</strong></div>
+                        <div>Cédula: <strong>{scanResult.boleto.pasajeroCedula || 'N/A'}</strong></div>
+                        {scanResult.boleto.abordadoAt && (
+                          <div>Hora: <strong>{new Date(scanResult.boleto.abordadoAt).toLocaleTimeString()}</strong></div>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
-          )}
-        </div>
-
-        {/* Columna Derecha: Bitácora de Viaje y Lista de Pasajeros */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Bitácora de Eventos del Viaje */}
-          <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
-            <div className="p-4 bg-neutral-50 border-b border-neutral-200 flex items-center justify-between">
-              <div>
-                <h3 className="font-black text-neutral-900 text-base">Bitácora de Viaje en Vivo</h3>
-                <p className="text-xs text-neutral-500">Eventos auditables registrados para este viaje (RFC-006).</p>
-              </div>
-              <Badge variant="neutral">{bitacora.length} eventos</Badge>
-            </div>
-            <div className="p-4 max-h-56 overflow-y-auto divide-y divide-neutral-100">
-              {bitacora.length === 0 ? (
-                <p className="text-xs text-neutral-500 py-4 text-center">
-                  No hay eventos registrados en la bitácora aún. Inicia el viaje o realiza una venta a bordo para generar registros.
-                </p>
-              ) : (
-                bitacora.map((ev) => (
-                  <div key={ev.id} className="py-2.5 flex items-start justify-between text-xs">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-black text-brand-900">{ev.tipoEvento}</span>
-                        <span className="text-[10px] text-neutral-400 font-mono">
-                          {new Date(ev.fechaHora).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                        </span>
-                      </div>
-                      <p className="text-neutral-700">{ev.descripcion}</p>
-                    </div>
-                    <Badge variant={ev.tipoEvento === 'INICIO_VIAJE' ? 'success' : ev.tipoEvento === 'FIN_VIAJE' ? 'danger' : 'neutral'}>
-                      {ev.tipoEvento}
-                    </Badge>
-                  </div>
-                ))
-              )}
-            </div>
           </div>
 
           {/* Tabla de Pasajeros Abordados */}
-          <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
-            <div className="p-4 bg-neutral-50 border-b border-neutral-200 flex items-center justify-between">
+          <div className="lg:col-span-7 bg-white rounded-2xl border border-neutral-200/90 shadow-xs overflow-hidden">
+            <div className="px-5 py-4 border-b border-neutral-100 flex items-center justify-between">
               <div>
-                <h3 className="font-black text-neutral-900 text-base">Pasajeros Abordados en Unidad</h3>
-                <p className="text-xs text-neutral-500">Pasajeros con boleto confirmado o embarcado a bordo.</p>
+                <h3 className="font-bold text-neutral-900 text-base">Pasajeros en unidad</h3>
+                <p className="text-xs text-neutral-500">Abordajes validados por QR o emitidos a bordo.</p>
               </div>
               <Badge variant="success">{pasajerosAbordados.length} en bus</Badge>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-neutral-100/70 text-neutral-600 font-bold uppercase text-[10px]">
+                <thead className="bg-neutral-50 text-neutral-500 font-semibold border-b border-neutral-100">
                   <tr>
                     <th className="py-3 px-4 text-center">Asiento</th>
                     <th className="py-3 px-4">Pasajero</th>
                     <th className="py-3 px-4">Cédula</th>
-                    <th className="py-3 px-4">Código / Origen</th>
-                    <th className="py-3 px-4 text-center">Estado</th>
-                    <th className="py-3 px-4 text-right">Hora Abordaje</th>
+                    <th className="py-3 px-4">Código</th>
+                    <th className="py-3 px-4 text-right">Hora</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-100 font-medium">
+                <tbody className="divide-y divide-neutral-100">
                   {pasajerosAbordados.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 px-4 text-center">
-                        <div className="max-w-sm mx-auto space-y-2">
-                          <div className="w-10 h-10 rounded-full bg-neutral-100 text-neutral-400 flex items-center justify-center mx-auto text-lg">
-                            🎟️
-                          </div>
-                          <p className="font-bold text-neutral-700">Aún no hay pasajeros abordados</p>
+                      <td colSpan={5} className="py-12 px-4 text-center">
+                        <div className="max-w-xs mx-auto space-y-1.5">
+                          <p className="font-semibold text-neutral-700">Sin pasajeros abordados aún</p>
                           <p className="text-xs text-neutral-500">
-                            Escanea el código QR del boleto o emite una venta a bordo para agregarlos automáticamente a la unidad.
+                            Escanea el código QR o registra una venta a bordo para añadirlos a la lista.
                           </p>
                         </div>
                       </td>
@@ -942,37 +878,31 @@ export default function ChoferPage() {
                       const esVentaABordo = bol.vendidoPor === 'a_bordo';
 
                       return (
-                        <tr
-                          key={bol.id}
-                          className="bg-success-50/40 hover:bg-success-50/70 transition-colors"
-                        >
+                        <tr key={bol.id} className="hover:bg-neutral-50/70 transition-colors">
                           <td className="py-3 px-4 text-center">
                             <span
-                              className={`font-black text-sm px-2.5 py-1 rounded-lg ${
+                              className={`font-bold text-xs px-2.5 py-1 rounded-lg ${
                                 isVip
-                                  ? 'bg-accent-100 text-accent-800 border border-accent-300'
-                                  : 'bg-neutral-100 text-neutral-900'
+                                  ? 'bg-accent-100 text-accent-900'
+                                  : 'bg-neutral-100 text-neutral-800'
                               }`}
                             >
-                              #{bol.asiento} {isVip && 'VIP'}
+                              #{bol.asiento}{isVip ? ' VIP' : ''}
                             </span>
                           </td>
-                          <td className="py-3 px-4 font-bold text-neutral-900">
+                          <td className="py-3 px-4 font-semibold text-neutral-900">
                             {bol.pasajeroNombre}
                             {esVentaABordo && (
-                              <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">
-                                A BORDO
+                              <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">
+                                A bordo
                               </span>
                             )}
                           </td>
                           <td className="py-3 px-4 font-mono text-neutral-600">{bol.pasajeroCedula}</td>
-                          <td className="py-3 px-4 font-mono text-[10px] text-brand-900 font-bold">
+                          <td className="py-3 px-4 font-mono text-[11px] text-neutral-600">
                             {bol.codigoQr || bol.id}
                           </td>
-                          <td className="py-3 px-4 text-center">
-                            <Badge variant="success">ABORDADO</Badge>
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono text-success-800 font-bold">
+                          <td className="py-3 px-4 text-right font-mono text-success-700 font-semibold">
                             {bol.abordadoAt
                               ? new Date(bol.abordadoAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
                               : 'Registrado'}
@@ -986,7 +916,90 @@ export default function ChoferPage() {
             </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* PANEL 2: Bitácora de Viaje y Escalas Intermedias */}
+      {panelActivo === 'bitacora' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Bitácora de Eventos del Viaje */}
+          <div className={`${rutaParadas.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'} bg-white rounded-2xl border border-neutral-200/90 shadow-xs overflow-hidden`}>
+            <div className="px-5 py-4 border-b border-neutral-100 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-neutral-900 text-base">Bitácora de viaje</h3>
+                <p className="text-xs text-neutral-500">Eventos auditables registrados en tiempo real (RFC-006).</p>
+              </div>
+              <Badge variant="neutral">{bitacora.length} eventos</Badge>
+            </div>
+            <div className="p-4 sm:p-5 max-h-96 overflow-y-auto divide-y divide-neutral-100">
+              {bitacora.length === 0 ? (
+                <p className="text-xs text-neutral-500 py-8 text-center">
+                  Aún no hay eventos en la bitácora. Inicia el viaje o registra una venta a bordo para generar registros.
+                </p>
+              ) : (
+                bitacora.map((ev) => (
+                  <div key={ev.id} className="py-3 flex items-start justify-between gap-3 text-xs">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <Badge variant={ev.tipoEvento === 'INICIO_VIAJE' ? 'success' : ev.tipoEvento === 'FIN_VIAJE' ? 'danger' : 'neutral'}>
+                          {ev.tipoEvento}
+                        </Badge>
+                        <span className="text-[11px] text-neutral-400 font-mono">
+                          {new Date(ev.fechaHora).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        </span>
+                      </div>
+                      <p className="text-neutral-700 pt-1">{ev.descripcion}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Paradas Intermedias */}
+          {rutaParadas.length > 0 && (
+            <div className="lg:col-span-5">
+              <Card className="border border-neutral-200/90 shadow-xs rounded-2xl">
+                <CardHeader className="bg-white border-b border-neutral-100 py-4">
+                  <CardTitle className="text-base font-bold text-neutral-900">
+                    Escalas intermedias
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Registra la hora de paso por cada parada del recorrido.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-4 space-y-2.5">
+                  {rutaParadas.map((p) => {
+                    const horaRegistrada = paradasVisitadas[p.id];
+                    return (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between p-3 rounded-xl bg-neutral-50/70 border border-neutral-200/80 text-xs"
+                      >
+                        <div>
+                          <div className="font-semibold text-neutral-900">{p.ciudad}</div>
+                          <div className="text-[11px] text-neutral-500">Escala #{p.orden}</div>
+                        </div>
+                        {horaRegistrada ? (
+                          <Badge variant="success">{horaRegistrada}</Badge>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleRegistrarParada(p.id)}
+                            className="text-xs"
+                          >
+                            Registrar llegada
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* MODAL: Venta a Bordo con Croquis de Asientos */}
       {modalVentaOpen && (
@@ -1148,19 +1161,19 @@ export default function ChoferPage() {
       )}
 
       {/* BLOQUE DE TRAZABILIDAD VISIBLE OBLIGATORIO (RFC-006 / ECU-8 / GDCS-2) */}
-      <footer className="mt-12 pt-6 border-t border-neutral-200">
-        <div className="bg-neutral-100 rounded-2xl p-4 border border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-600">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="font-bold text-neutral-900">Trazabilidad Técnica:</span>
+      <footer className="pt-4 border-t border-neutral-200/80">
+        <div className="bg-neutral-50 rounded-xl px-4 py-3 border border-neutral-200/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-semibold text-neutral-800">Trazabilidad:</span>
             <Badge variant="neutral">{TRAZABILIDAD_RFC}</Badge>
             <Badge variant="info">{TRAZABILIDAD_TAG}</Badge>
-            <span className="font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-neutral-300">
+            <span className="font-mono text-[11px] bg-white px-2 py-0.5 rounded-md border border-neutral-200 text-neutral-700">
               Commit: <strong>{TRAZABILIDAD_COMMIT}</strong>
             </span>
           </div>
-          <div className="text-[11px] text-neutral-500 font-medium">
-            Ticket: <span className="font-bold text-neutral-700">{TRAZABILIDAD_TICKET}</span>
-          </div>
+          <span className="text-[11px] text-neutral-500">
+            Ticket: <strong className="text-neutral-700">{TRAZABILIDAD_TICKET}</strong>
+          </span>
         </div>
       </footer>
     </div>

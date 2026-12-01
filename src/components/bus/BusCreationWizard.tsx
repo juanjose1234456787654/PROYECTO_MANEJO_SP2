@@ -228,7 +228,7 @@ export default function BusCreationWizard({
     }
   };
 
-  // Catálogos sincronizados con Supabase (MarcaBus y CarroceriaBus) con respaldo local
+  // Catálogos dinámicos sincronizados con Supabase (MarcaBus y CarroceriaBus) con respaldo local
   const [catalogoMarcas, setCatalogoMarcas] = useState<ItemCatalogoFlota[]>(
     () => obtenerCatalogoMarcas()
   );
@@ -257,15 +257,18 @@ export default function BusCreationWizard({
           const mapaRespaldo = new Map(
             respaldoMarcas.map((item) => [item.nombre.toLowerCase(), item])
           );
-          const sincronizadas: ItemCatalogoFlota[] = marcasRes.data.map((fila) => {
-            const match = mapaRespaldo.get(fila.nombre.toLowerCase());
-            return {
-              id: match?.id ?? `marca-db-${fila.nombre.toLowerCase()}`,
-              nombre: fila.nombre,
-              descripcion: match?.descripcion,
-              paisOrigen: match?.paisOrigen,
-            };
-          });
+          const sincronizadas: ItemCatalogoFlota[] = marcasRes.data
+            .map((fila) => {
+              const nombreLimpio = fila.nombre.trim();
+              const match = mapaRespaldo.get(nombreLimpio.toLowerCase());
+              return {
+                id: match?.id ?? `marca-db-${nombreLimpio.toLowerCase()}`,
+                nombre: nombreLimpio,
+                descripcion: match?.descripcion ?? 'Registrado en catálogo del sistema',
+                paisOrigen: match?.paisOrigen,
+              };
+            })
+            .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
           setCatalogoMarcas(sincronizadas);
 
           if (!busToEdit) {
@@ -292,15 +295,18 @@ export default function BusCreationWizard({
           const mapaRespaldo = new Map(
             respaldoCarrocerias.map((item) => [item.nombre.toLowerCase(), item])
           );
-          const sincronizadas: ItemCatalogoFlota[] = carroceriasRes.data.map((fila) => {
-            const match = mapaRespaldo.get(fila.nombre.toLowerCase());
-            return {
-              id: match?.id ?? `carroceria-db-${fila.nombre.toLowerCase()}`,
-              nombre: fila.nombre,
-              descripcion: match?.descripcion,
-              paisOrigen: match?.paisOrigen,
-            };
-          });
+          const sincronizadas: ItemCatalogoFlota[] = carroceriasRes.data
+            .map((fila) => {
+              const nombreLimpio = fila.nombre.trim();
+              const match = mapaRespaldo.get(nombreLimpio.toLowerCase());
+              return {
+                id: match?.id ?? `carroceria-db-${nombreLimpio.toLowerCase()}`,
+                nombre: nombreLimpio,
+                descripcion: match?.descripcion ?? 'Registrado en catálogo del sistema',
+                paisOrigen: match?.paisOrigen,
+              };
+            })
+            .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
           setCatalogoCarrocerias(sincronizadas);
 
           if (!busToEdit) {
