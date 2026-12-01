@@ -25,6 +25,7 @@ export type TipoEstadoBoletoQr =
   | 'YA_USADO'
   | 'PENDIENTE_PAGO'
   | 'NO_APROBADO'
+  | 'EXPIRADO'
   | 'CANCELADO'
   | 'NO_ENCONTRADO'
   | 'INVALIDO';
@@ -144,32 +145,42 @@ export function evaluarEstadoBoleto(boleto?: BoletoValidable | null): Evaluacion
     };
   }
 
+  // Caso: Expirado por temporizador de reserva (RFC-009)
+  if (estadoNorm === 'EXPIRADO') {
+    return {
+      valido: false,
+      statusType: 'EXPIRADO',
+      motivo: 'BOLETO EXPIRADO: El tiempo de reserva venció sin pago aprobado',
+      puedeAbordar: false,
+    };
+  }
+
   // Caso: Pendiente de aprobación (RFC-009)
   if (estadoNorm === 'PENDIENTE_APROBACION') {
     return {
       valido: false,
       statusType: 'PENDIENTE_PAGO',
-      motivo: 'PAGO PENDIENTE DE APROBACIÓN: Este boleto no puede abordar hasta ser verificado',
+      motivo: 'PAGO PENDIENTE DE APROBACIÓN (RFC-009): Este boleto no puede abordar hasta ser verificado',
       puedeAbordar: false,
     };
   }
 
-  // Caso: Pendiente regular
-  if (estadoNorm === 'PENDIENTE') {
+  // Caso: Pendiente regular o reserva sin pago (RFC-009)
+  if (estadoNorm === 'PENDIENTE' || estadoNorm === 'PENDIENTE_PAGO' || estadoNorm === 'RESERVADO') {
     return {
       valido: false,
       statusType: 'NO_APROBADO',
-      motivo: 'BOLETO NO PAGADO: El boleto figura como pendiente de pago',
+      motivo: 'BOLETO NO PAGADO (RFC-009): El boleto figura como pendiente o reservado sin pago aprobado',
       puedeAbordar: false,
     };
   }
 
-  // Caso: Cancelado o Rechazado
-  if (estadoNorm === 'CANCELADO' || estadoNorm === 'RECHAZADO') {
+  // Caso: Cancelado, Anulado o Rechazado
+  if (estadoNorm === 'CANCELADO' || estadoNorm === 'RECHAZADO' || estadoNorm === 'ANULADO') {
     return {
       valido: false,
       statusType: 'CANCELADO',
-      motivo: 'BOLETO INVÁLIDO: El boleto ha sido cancelado o rechazado',
+      motivo: 'BOLETO INVÁLIDO: El boleto ha sido cancelado, anulado o rechazado',
       puedeAbordar: false,
     };
   }

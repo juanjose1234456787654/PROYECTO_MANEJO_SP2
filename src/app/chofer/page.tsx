@@ -16,10 +16,12 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SeatSelector } from '@/components/bus/SeatSelector';
+import { filtrarAsientosActivosSinExpirados } from '@/lib/services/reservaExpiracionService';
 
 // Constantes de trazabilidad obligatorias (RFC-006 / ECU-8 / GDCS-2)
 const TRAZABILIDAD_RFC = 'RFC-006';
 const TRAZABILIDAD_TAG = 'v1.4.0-rfc006';
+const TRAZABILIDAD_COMMIT = 'a94c222';
 const TRAZABILIDAD_TICKET = 'GDCS-2 / ECU-8 (Issue #74)';
 
 export default function ChoferPage() {
@@ -42,6 +44,7 @@ export default function ChoferPage() {
   const [qrInput, setQrInput] = useState('');
   const [scanResult, setScanResult] = useState<{
     tipo: 'exito' | 'error' | 'advertencia';
+    statusType?: string;
     mensaje: string;
     boleto?: BoletoRow;
     timestamp?: string;
@@ -208,8 +211,12 @@ export default function ChoferPage() {
   const porcentajeAbordaje =
     pasajerosRuta.length > 0 ? Math.round((abordadosCount / pasajerosRuta.length) * 100) : 0;
 
-  // Asientos ocupados en la ruta activa
-  const asientosOcupados = pasajerosRuta.map((b) => Number(b.asiento)).filter((n) => !isNaN(n));
+  // Asientos ocupados en la ruta activa (excluye cancelados, rechazados y expirados por RFC-009)
+  const asientosOcupados = filtrarAsientosActivosSinExpirados(
+    pasajerosRuta
+      .map((b) => ({ id: b.id, asiento: Number(b.asiento), estado: b.estado }))
+      .filter((b) => !Number.isNaN(b.asiento))
+  );
 
   // Actualizar precio sugerido para venta a bordo al cambiar de ruta
   useEffect(() => {
@@ -368,6 +375,7 @@ export default function ChoferPage() {
       const boletoValidado = res.boleto;
       setScanResult({
         tipo: 'exito',
+        statusType: res.statusType || 'ACCESO_PERMITIDO',
         mensaje: res.mensaje,
         boleto: boletoValidado,
         timestamp: now,
@@ -386,8 +394,13 @@ export default function ChoferPage() {
       }
     } else {
       playAudioFeedback(false);
+      const esAdvertencia =
+        res.statusType === 'YA_USADO' ||
+        res.statusType === 'PENDIENTE_PAGO' ||
+        res.statusType === 'NO_APROBADO';
       setScanResult({
-        tipo: res.boleto ? 'advertencia' : 'error',
+        tipo: esAdvertencia ? 'advertencia' : 'error',
+        statusType: res.statusType,
         mensaje: res.mensaje,
         boleto: res.boleto,
         timestamp: now,
@@ -778,8 +791,14 @@ export default function ChoferPage() {
                   <div className="flex items-center justify-between font-bold">
                     <span>
                       {scanResult.tipo === 'exito' && '✅ ABORDAJE APROBADO'}
-                      {scanResult.tipo === 'advertencia' && '⚠️ RECHAZADO (YA USADO / ADVERTENCIA)'}
-                      {scanResult.tipo === 'error' && '❌ RECHAZADO'}
+                      {scanResult.tipo !== 'exito' && scanResult.statusType === 'YA_USADO' && '⚠️ RECHAZADO (BOLETO YA USADO)'}
+                      {scanResult.tipo !== 'exito' &&
+                        (scanResult.statusType === 'PENDIENTE_PAGO' || scanResult.statusType === 'NO_APROBADO') &&
+                        '⏳ RECHAZADO (PAGO NO APROBADO · RFC-009)'}
+                      {scanResult.tipo !== 'exito' && scanResult.statusType === 'EXPIRADO' && '⏰ RECHAZADO (BOLETO EXPIRADO)'}
+                      {scanResult.tipo !== 'exito' &&
+                        !['YA_USADO', 'PENDIENTE_PAGO', 'NO_APROBADO', 'EXPIRADO'].includes(scanResult.statusType || '') &&
+                        '❌ RECHAZADO'}
                     </span>
                     {scanResult.timestamp && (
                       <span className="font-mono text-[10px] opacity-75">{scanResult.timestamp}</span>
@@ -1136,7 +1155,7 @@ export default function ChoferPage() {
             <Badge variant="neutral">{TRAZABILIDAD_RFC}</Badge>
             <Badge variant="info">{TRAZABILIDAD_TAG}</Badge>
             <span className="font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-neutral-300">
-              Commit: <strong>59956fd</strong>
+              Commit: <strong>{TRAZABILIDAD_COMMIT}</strong>
             </span>
           </div>
           <div className="text-[11px] text-neutral-500 font-medium">
