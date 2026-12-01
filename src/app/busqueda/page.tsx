@@ -518,14 +518,24 @@ function BusquedaContent() {
   const [porcentajeDiscapacidad, setPorcentajeDiscapacidad] = useState<number>(40);
   const [carnetConadis, setCarnetConadis] = useState('');
 
-  // Método de pago y emisión
-  const [metodoPago, setMetodoPago] = useState<'tarjeta' | 'transferencia' | 'efectivo'>('tarjeta');
+  // Método de pago y emisión (ECU-4 online: depósito/transferencia; Issue #70 taquilla: efectivo/transferencia/tarjeta)
+  const [metodoPago, setMetodoPago] = useState<'deposito' | 'transferencia' | 'efectivo' | 'tarjeta'>('deposito');
   const [comprobanteUrl, setComprobanteUrl] = useState('');
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [cardNumber, setCardNumber] = useState('');
   const [cardHolder, setCardHolder] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
+  const opcionesMetodoPago = esTaquilla
+    ? [
+        { value: 'efectivo' as const, label: 'En Taquilla' },
+        { value: 'transferencia' as const, label: 'Transferencia' },
+        { value: 'tarjeta' as const, label: 'Tarjeta' },
+      ]
+    : [
+        { value: 'deposito' as const, label: 'Depósito' },
+        { value: 'transferencia' as const, label: 'Transferencia' },
+      ];
   const [submitting, setSubmitting] = useState(false);
   const [boletosGenerados, setBoletosGenerados] = useState<BoletoRow[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -577,7 +587,7 @@ function BusquedaContent() {
     setErrorMsg(null);
     setErrorTramo(null);
 
-    // En taquilla (oficinista) el formulario del pasajero siempre inicia vacío (ECU-6)
+    // En taquilla (oficinista) el formulario del pasajero siempre inicia vacío (ECU-6); online inicia en depósito (ECU-4)
     if (esTaquilla) {
       setNombre('');
       setCedula('');
@@ -588,6 +598,8 @@ function BusquedaContent() {
       setMetodoPago('efectivo');
       setComprobanteUrl('');
       setComprobanteFile(null);
+    } else {
+      setMetodoPago('deposito');
     }
 
     // Build the choices from the frequency already displayed in search. This
@@ -852,8 +864,13 @@ function BusquedaContent() {
       }
     }
 
-    if (metodoPago === 'transferencia' && !esTaquilla && !comprobanteFile && !comprobanteUrl.trim()) {
-      setErrorMsg('Adjunta el archivo de tu orden de pago / comprobante o ingresa el número de referencia.');
+    const requiereComprobanteBancario =
+      (metodoPago === 'deposito' || metodoPago === 'transferencia') && !esTaquilla;
+
+    if (requiereComprobanteBancario && !comprobanteFile && !comprobanteUrl.trim()) {
+      setErrorMsg(
+        `Adjunta el comprobante de ${metodoPago === 'deposito' ? 'depósito' : 'transferencia'} o ingresa el número de referencia.`
+      );
       return;
     }
 
@@ -866,10 +883,12 @@ function BusquedaContent() {
         finalComprobanteUrl =
           metodoPago === 'efectivo'
             ? 'EFECTIVO_TAQUILLA'
-            : 'TRANSFERENCIA_VERIFICADA_TAQUILLA';
+            : metodoPago === 'tarjeta'
+              ? 'TARJETA_TAQUILLA'
+              : 'TRANSFERENCIA_VERIFICADA_TAQUILLA';
       }
 
-      if (metodoPago === 'transferencia' && comprobanteFile) {
+      if ((metodoPago === 'deposito' || metodoPago === 'transferencia') && comprobanteFile) {
         const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg'];
         if (!allowedTypes.includes(comprobanteFile.type)) {
           setErrorMsg('Formato de comprobante no admitido. Sube un archivo PDF, PNG o JPG.');
@@ -913,7 +932,7 @@ function BusquedaContent() {
       }
 
       const estadoInicial =
-        esTaquilla || metodoPago !== 'transferencia'
+        esTaquilla || (metodoPago !== 'transferencia' && metodoPago !== 'deposito')
           ? 'COMPLETADO'
           : 'PENDIENTE_APROBACION';
 
@@ -2235,22 +2254,25 @@ function BusquedaContent() {
                             <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
                               Método de Pago
                             </label>
-                            <div className="grid grid-cols-3 gap-2">
-                              {(['tarjeta', 'transferencia', 'efectivo'] as const).map((method) => (
+                            <div className={`grid gap-2 ${opcionesMetodoPago.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                              {opcionesMetodoPago.map((opcion) => (
                                 <button
-                                  key={method}
+                                  key={opcion.value}
                                   type="button"
-                                  onClick={() => setMetodoPago(method)}
-                                  className={`py-2 px-2 text-xs font-bold rounded-lg border capitalize transition-all ${metodoPago === method
-                                    ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                                    : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50'
-                                    }`}
+                                  onClick={() => {
+                                    setMetodoPago(opcion.value);
+                                    if (opcion.value === 'efectivo' || opcion.value === 'tarjeta') {
+                                      setComprobanteFile(null);
+                                      setComprobanteUrl('');
+                                    }
+                                  }}
+                                  className={`py-2 px-2 text-xs font-bold rounded-lg border transition-all ${
+                                    metodoPago === opcion.value
+                                      ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                                      : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50'
+                                  }`}
                                 >
-                                  {method === 'tarjeta'
-                                    ? 'Tarjeta'
-                                    : method === 'transferencia'
-                                      ? 'Transferencia'
-                                      : 'En Taquilla'}
+                                  {opcion.label}
                                 </button>
                               ))}
                             </div>
@@ -2358,11 +2380,11 @@ function BusquedaContent() {
                             </div>
                           )}
 
-                          {metodoPago === 'transferencia' && (
+                          {(metodoPago === 'deposito' || metodoPago === 'transferencia') && (
                             <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200 text-xs text-neutral-800 space-y-2.5">
                               <div className="flex items-center justify-between">
                                 <span className="font-bold text-neutral-900">
-                                  Transferencia o Depósito Bancario
+                                  Comprobante de {metodoPago === 'deposito' ? 'depósito' : 'transferencia'} bancario
                                 </span>
                                 <span className="text-[10px] font-bold text-warning-800 bg-warning-50 px-2 py-0.5 rounded border border-warning-200">
                                   Validación en ventanilla
@@ -2398,7 +2420,7 @@ function BusquedaContent() {
                                     htmlFor="comprobante-file-modal"
                                     className="block text-[11px] font-bold text-neutral-800 mb-1"
                                   >
-                                    Subir Orden de Pago o Comprobante (PDF, PNG o JPG) *
+                                    Subir comprobante de {metodoPago === 'deposito' ? 'depósito' : 'transferencia'} (PDF, PNG o JPG) *
                                   </label>
                                   <input
                                     id="comprobante-file-modal"
