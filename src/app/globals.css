@@ -121,7 +121,12 @@ p {
   }
 }
 
-/* Estilos de impresión nítida de boletos y código QR (ECU-6) */
+/* Estilos de impresión nítida de boletos (ECU-6) y Hoja de Ruta matricial horizontal */
+@page hoja-ruta-landscape {
+  size: landscape;
+  margin: 10mm;
+}
+
 @media print {
   body * {
     visibility: hidden !important;
@@ -144,5 +149,37 @@ p {
     padding: 20px !important;
     margin: 0 !important;
     z-index: 999999 !important;
+  }
+
+  #hoja-ruta-imprimible,
+  #hoja-ruta-imprimible * {
+    visibility: visible !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+  #hoja-ruta-imprimible {
+    page: hoja-ruta-landscape;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    z-index: 999999 !important;
+  }
+  .hoja-ruta-print-table-wrap {
+    overflow: visible !important;
+  }
+  .hoja-ruta-print-table {
+    width: 100% !important;
+    table-layout: auto !important;
+    font-size: 9px !important;
+  }
+  .hoja-ruta-print-table th,
+  .hoja-ruta-print-table td {
+    padding: 4px 5px !important;
+    border: 1px solid #cbd5e1 !important;
   }
 }

@@ -3,12 +3,16 @@
 import React, { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { PerfilCooperativa } from './PerfilCooperativa';
-import { dataService } from '@/lib/services/dataService';
+import { dataService, parsearDuracionAMinutos } from '@/lib/services/dataService';
+import { mostrarDuracionViaje } from '@/modules/busqueda';
 import {
   generarHojaRutaPorGrupo,
   reemplazarBusEnHojaRuta,
   editarDetallesAsignacionHojaRuta,
   validarDeficitGrupo,
+  construirMatrizHojaRuta,
+  actualizarCeldaMatrizHojaRuta,
+  validarDescansoCicloHoja,
 } from '@/lib/services/hojasRutaService';
 import type {
   CooperativaRow,
@@ -54,8 +58,21 @@ export default function CooperativaPage() {
 
   const [fechaInicioGrupo, setFechaInicioGrupo] = useState<string>(new Date().toISOString().split('T')[0]);
   const [diasCicloGrupo, setDiasCicloGrupo] = useState<number>(5);
-  const [vistaHoja, setVistaHoja] = useState<'tablero' | 'tabla'>('tablero');
+  const [vistaHoja, setVistaHoja] = useState<'matriz' | 'tablero' | 'tabla'>('matriz');
   const [hojaGrupo, setHojaGrupo] = useState<HojaRutaGrupo | null>(null);
+  const [hojasGuardadas, setHojasGuardadas] = useState<HojaRutaGrupo[]>([]);
+  const [cargandoHojas, setCargandoHojas] = useState(false);
+  const [guardandoHoja, setGuardandoHoja] = useState(false);
+  const [hojaDirty, setHojaDirty] = useState(false);
+  const [alertasDescansoAnt, setAlertasDescansoAnt] = useState<string[]>([]);
+  const [celdaEditando, setCeldaEditando] = useState<{
+    diaFecha: string;
+    diaEtiqueta: string;
+    busId: string;
+    busNumero: number;
+    placa: string;
+    frecuenciaIdActual: string | null;
+  } | null>(null);
   const [validacionGrupo, setValidacionGrupo] = useState<ValidacionDeficitGrupo | null>(null);
   const [aprobandoHoja, setAprobandoHoja] = useState(false);
   const [syncMensaje, setSyncMensaje] = useState<string | null>(null);
@@ -78,8 +95,11 @@ export default function CooperativaPage() {
   const [frecDestino, setFrecDestino] = useState('');
   const [frecHora, setFrecHora] = useState('07:00');
   const [frecResolucion, setFrecResolucion] = useState('');
-  const [frecDuracion] = useState('2h 30m');
+  const [frecDuracion, setFrecDuracion] = useState('2h 30m');
   const [frecPrecio, setFrecPrecio] = useState(5.0);
+  const [frecGrupoId, setFrecGrupoId] = useState('');
+  const [frecError, setFrecError] = useState<string | null>(null);
+  const [savingFrec, setSavingFrec] = useState(false);
 
   // Form Ruta
   const [rutaFecha, setRutaFecha] = useState(new Date().toISOString().split('T')[0]);
@@ -223,29 +243,77 @@ export default function CooperativaPage() {
 
   useEffect(() => {
     if (!selectedCoopId) return;
+    let vigente = true;
+    setValidacionGrupo(null);
+    setSyncMensaje(null);
+    setGrupoMensaje(null);
+    setHojaDirty(false);
+    setAlertasDescansoAnt([]);
     dataService.getResumenSuscripcionCooperativa(selectedCoopId).then(setResumenPlan);
+
+    async function cargarHojasGuardadas() {
+      setCargandoHojas(true);
+      const res = await dataService.getHojasRutaByCooperativa(selectedCoopId);
+      if (!vigente) return;
+      const lista = res.data ?? [];
+      setHojasGuardadas(lista);
+      if (lista.length > 0) {
+        const activa = lista[0];
+        setHojaGrupo(activa);
+        setSelectedGrupoId(activa.grupoId);
+        setFechaInicioGrupo(activa.fechaInicio);
+        setDiasCicloGrupo(activa.diasGenerados);
+      } else {
+        setHojaGrupo(null);
+      }
+      setCargandoHojas(false);
+    }
+
+    void cargarHojasGuardadas();
+    return () => {
+      vigente = false;
+    };
   }, [selectedCoopId]);
 
   const handleToggleBusGrupo = async (bus: BusRow) => {
     if (!selectedGrupoId) return;
+    setGrupoMensaje(null);
     const nuevoGrupoId = bus.grupoBusId === selectedGrupoId ? null : selectedGrupoId;
     const res = await dataService.asignarBusAGrupo(bus.id, nuevoGrupoId);
     if (res.data) {
       setBuses((prev) => prev.map((b) => (b.id === bus.id ? res.data! : b)));
+      setGrupoMensaje(
+        nuevoGrupoId
+          ? `Unidad #${bus.numero} asignada al grupo.`
+          : `Unidad #${bus.numero} retirada del grupo.`
+      );
+    } else {
+      setGrupoMensaje(`Error al actualizar grupo del bus: ${res.error || 'No se pudo guardar el cambio.'}`);
     }
   };
 
   const handleToggleFrecuenciaGrupo = async (frec: FrecuenciaRow) => {
     if (!selectedGrupoId) return;
+    setGrupoMensaje(null);
     const nuevoGrupoId = frec.grupoFrecuenciaId === selectedGrupoId ? null : selectedGrupoId;
     const res = await dataService.asignarFrecuenciaAGrupo(frec.id, nuevoGrupoId);
     if (res.data) {
       setFrecuencias((prev) => prev.map((f) => (f.id === frec.id ? res.data! : f)));
+      setGrupoMensaje(
+        nuevoGrupoId
+          ? `Frecuencia ${frec.origen} ➔ ${frec.destino} (${frec.hora}) asignada al grupo.`
+          : `Frecuencia ${frec.origen} ➔ ${frec.destino} (${frec.hora}) retirada del grupo.`
+      );
+    } else {
+      setGrupoMensaje(
+        `Error al asignar frecuencia al grupo: ${res.error || 'Verifica la sincronización de GrupoFrecuencia y tus permisos.'}`
+      );
     }
   };
 
-  const handleGenerarHojaGrupo = () => {
+  const handleGenerarHojaGrupo = async () => {
     setSyncMensaje(null);
+    setAlertasDescansoAnt([]);
     if (!selectedGrupo) {
       setSyncMensaje('Error: Seleccione primero un Grupo de Buses.');
       return;
@@ -264,9 +332,83 @@ export default function CooperativaPage() {
 
     setValidacionGrupo(resultado.validacion);
     setHojaGrupo(resultado.hoja);
+    setHojaDirty(false);
     if (!resultado.hoja) {
       setSyncMensaje(`Error: ${resultado.validacion.mensaje}`);
+      return;
     }
+
+    const resGuardado = await dataService.guardarHojaRuta(resultado.hoja);
+    setHojasGuardadas((prev) => [
+      resultado.hoja!,
+      ...prev.filter((item) => item.id !== resultado.hoja!.id),
+    ]);
+    if (resGuardado.error) {
+      setSyncMensaje(
+        `Hoja de Ruta generada y respaldada localmente (aviso BD: ${resGuardado.error}).`
+      );
+    } else {
+      setSyncMensaje(
+        `Hoja de Ruta generada y guardada en base de datos para "${selectedGrupo.nombre}".`
+      );
+    }
+  };
+
+  const handleGuardarEdicionHoja = async () => {
+    if (!hojaGrupo || guardandoHoja) return;
+    setGuardandoHoja(true);
+    setSyncMensaje(null);
+    try {
+      const res = await dataService.guardarEdicionHojaRuta(hojaGrupo);
+      setHojasGuardadas((prev) => [
+        hojaGrupo,
+        ...prev.filter((item) => item.id !== hojaGrupo.id),
+      ]);
+      setHojaDirty(false);
+      if (res.error) {
+        setSyncMensaje(
+          `Cambios respaldados localmente (aviso BD: ${res.error}).`
+        );
+      } else {
+        setSyncMensaje('Cambios de la Hoja de Ruta guardados correctamente en base de datos.');
+      }
+    } finally {
+      setGuardandoHoja(false);
+    }
+  };
+
+  const handleAplicarEdicionCelda = (
+    accion: 'PARADA' | 'ASIGNAR_FRECUENCIA' | 'CAMBIAR_BUS',
+    opciones?: { frecuenciaId?: string; nuevoBusId?: string }
+  ) => {
+    if (!hojaGrupo || !celdaEditando) return;
+    const busesActivosGrupo =
+      busesDelGrupo.filter((b) => b.activo).length > 0
+        ? busesDelGrupo
+        : coopBuses.filter((b) => b.activo);
+
+    const frecuencia = opciones?.frecuenciaId
+      ? coopFrecuencias.find((f) => f.id === opciones.frecuenciaId)
+      : undefined;
+    const nuevoBus = opciones?.nuevoBusId
+      ? busesActivosGrupo.find((b) => b.id === opciones.nuevoBusId)
+      : undefined;
+
+    const actualizada = actualizarCeldaMatrizHojaRuta({
+      hoja: hojaGrupo,
+      diaFecha: celdaEditando.diaFecha,
+      busId: celdaEditando.busId,
+      accion,
+      frecuencia,
+      nuevoBus,
+      todosBusesGrupo: busesActivosGrupo,
+    });
+
+    setHojaGrupo(actualizada);
+    setHojaDirty(true);
+    const checkAnt = validarDescansoCicloHoja(actualizada, busesActivosGrupo);
+    setAlertasDescansoAnt(checkAnt.alertas);
+    setCeldaEditando(null);
   };
 
   const handleCambiarBusHoja = (diaFecha: string, frecuenciaId: string, nuevoBusId: string) => {
@@ -274,9 +416,17 @@ export default function CooperativaPage() {
     const busesHabilitadosCoop = coopBuses.filter((b) => b.activo);
     const nuevoBus = busesHabilitadosCoop.find((b) => b.id === nuevoBusId);
     if (!nuevoBus) return;
-    setHojaGrupo(
-      reemplazarBusEnHojaRuta(hojaGrupo, diaFecha, frecuenciaId, nuevoBus, busesHabilitadosCoop)
+    const actualizada = reemplazarBusEnHojaRuta(
+      hojaGrupo,
+      diaFecha,
+      frecuenciaId,
+      nuevoBus,
+      busesHabilitadosCoop
     );
+    setHojaGrupo(actualizada);
+    setHojaDirty(true);
+    const checkAnt = validarDescansoCicloHoja(actualizada, busesDelGrupo);
+    setAlertasDescansoAnt(checkAnt.alertas);
   };
 
   const handleEditarDetalleHoja = (
@@ -286,6 +436,7 @@ export default function CooperativaPage() {
   ) => {
     if (!hojaGrupo) return;
     setHojaGrupo(editarDetallesAsignacionHojaRuta(hojaGrupo, diaFecha, frecuenciaId, cambios));
+    setHojaDirty(true);
   };
 
   const handleAprobarHojaGrupo = async () => {
@@ -296,8 +447,13 @@ export default function CooperativaPage() {
       const res = await dataService.aprobarHojaRutaGrupo(hojaGrupo);
       if (res.data) {
         setHojaGrupo(res.data.hojaAprobada);
+        setHojaDirty(false);
+        setHojasGuardadas((prev) => [
+          res.data!.hojaAprobada,
+          ...prev.filter((item) => item.id !== res.data!.hojaAprobada.id),
+        ]);
         setSyncMensaje(
-          `Hoja de Ruta APROBADA. Se publicaron ${res.data.rutasPublicadas} ruta(s) para la venta (${res.data.rutasOmitidas} ya existían para esa fecha).`
+          `Hoja de Ruta APROBADA y guardada. Se publicaron ${res.data.rutasPublicadas} ruta(s) para la venta (${res.data.rutasOmitidas} ya existían para esa fecha).`
         );
         const frecuenciaIds = coopFrecuencias.map(({ id }) => id);
         if (frecuenciaIds.length) {
@@ -324,23 +480,79 @@ export default function CooperativaPage() {
   // Guardar nueva frecuencia
   const handleCreateFrecuencia = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newFrec = await dataService.createFrecuencia({
-      cooperativaId: selectedCoopId,
-      grupoFrecuenciaId: null,
-      resolucionANT: frecResolucion || `ANT-2026-${Math.floor(Math.random() * 9000 + 1000)}`,
-      origen: frecOrigen.trim(),
-      destino: frecDestino.trim(),
-      hora: frecHora,
-      tipoViaje: 'Directo Interprovincial',
-      activa: true,
-      duracion: frecDuracion,
-      precioBase: Number(frecPrecio),
-      preciosPorTramo: null,
-    });
-    setFrecuencias((prev) => [newFrec, ...prev]);
-    setShowFrecModal(false);
-    setFrecOrigen('');
-    setFrecDestino('');
+    setFrecError(null);
+
+    const origenLimpio = frecOrigen.trim();
+    const destinoLimpio = frecDestino.trim();
+    const precioNumerico = Number(frecPrecio);
+
+    if (!selectedCoopId) {
+      setFrecError('No hay una cooperativa activa seleccionada.');
+      return;
+    }
+    if (!origenLimpio || !destinoLimpio) {
+      setFrecError('Ingresa tanto la ciudad de origen como la de destino.');
+      return;
+    }
+    if (origenLimpio.toLowerCase() === destinoLimpio.toLowerCase()) {
+      setFrecError('La ciudad de origen y la de destino deben ser diferentes.');
+      return;
+    }
+    if (!Number.isFinite(precioNumerico) || precioNumerico <= 0) {
+      setFrecError('La tarifa base debe ser mayor a $0.00.');
+      return;
+    }
+
+    const duracionTexto = frecDuracion.trim() || '150';
+    const duracionParseada = parsearDuracionAMinutos(duracionTexto);
+    if (duracionParseada.error || duracionParseada.minutos === null) {
+      setFrecError(
+        duracionParseada.error ||
+          'Formato de duración inválido. Usa minutos enteros (ej. 450) o expresiones como 7h 30m, 7h, 45m o 07:30.'
+      );
+      return;
+    }
+
+    setSavingFrec(true);
+    try {
+      const res = await dataService.insertFrecuencia({
+        cooperativaId: selectedCoopId,
+        grupoFrecuenciaId: frecGrupoId || null,
+        resolucionANT:
+          frecResolucion.trim() || `ANT-2026-${Math.floor(Math.random() * 9000 + 1000)}`,
+        origen: origenLimpio,
+        destino: destinoLimpio,
+        hora: frecHora,
+        tipoViaje: 'Directo Interprovincial',
+        activa: true,
+        duracion: String(duracionParseada.minutos),
+        precioBase: precioNumerico,
+        preciosPorTramo: null,
+      });
+
+      if (res.error || !res.data) {
+        setFrecError(
+          res.error || 'No se pudo registrar la frecuencia. Verifica los datos y tus permisos.'
+        );
+        return;
+      }
+
+      setFrecuencias((prev) => [res.data!, ...prev]);
+      setShowFrecModal(false);
+      setFrecOrigen('');
+      setFrecDestino('');
+      setFrecResolucion('');
+      setFrecDuracion('2h 30m');
+      setFrecPrecio(5.0);
+      setFrecGrupoId('');
+      setFrecError(null);
+    } catch (err) {
+      setFrecError(
+        err instanceof Error ? err.message : 'Error inesperado al crear la frecuencia.'
+      );
+    } finally {
+      setSavingFrec(false);
+    }
   };
 
   // Programar ruta
@@ -746,34 +958,41 @@ export default function CooperativaPage() {
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-2 max-h-80 overflow-y-auto">
-                        {coopBuses.map((bus) => {
-                          const asignado = bus.grupoBusId === selectedGrupo.id;
-                          return (
-                            <label
-                              key={bus.id}
-                              className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer text-xs ${
-                                asignado
-                                  ? 'border-brand-500 bg-brand-50/50'
-                                  : 'border-neutral-200 hover:bg-neutral-50'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={asignado}
-                                  onChange={() => handleToggleBusGrupo(bus)}
-                                  className="rounded border-neutral-300"
-                                />
-                                <span className="font-bold text-neutral-900">
-                                  Disco #{bus.numero} ({bus.placa})
-                                </span>
-                              </div>
-                              <Badge variant={bus.activo ? 'success' : 'neutral'}>
-                                {bus.activo ? 'Habilitado' : 'Inhabilitado'}
-                              </Badge>
-                            </label>
-                          );
-                        })}
+                        {coopBuses.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-4 text-center text-xs text-neutral-500">
+                            Esta cooperativa aún no tiene unidades registradas. Agrega buses en la pestaña{' '}
+                            <strong className="text-neutral-700">Flota / Buses</strong> para asignarlos a este grupo.
+                          </div>
+                        ) : (
+                          coopBuses.map((bus) => {
+                            const asignado = bus.grupoBusId === selectedGrupo.id;
+                            return (
+                              <label
+                                key={bus.id}
+                                className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer text-xs ${
+                                  asignado
+                                    ? 'border-brand-500 bg-brand-50/50'
+                                    : 'border-neutral-200 hover:bg-neutral-50'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={asignado}
+                                    onChange={() => handleToggleBusGrupo(bus)}
+                                    className="rounded border-neutral-300"
+                                  />
+                                  <span className="font-bold text-neutral-900">
+                                    Disco #{bus.numero} ({bus.placa})
+                                  </span>
+                                </div>
+                                <Badge variant={bus.activo ? 'success' : 'neutral'}>
+                                  {bus.activo ? 'Habilitado' : 'Inhabilitado'}
+                                </Badge>
+                              </label>
+                            );
+                          })
+                        )}
                       </CardContent>
                     </Card>
 
@@ -787,37 +1006,44 @@ export default function CooperativaPage() {
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-2 max-h-80 overflow-y-auto">
-                        {coopFrecuencias.map((frec) => {
-                          const asignada = frec.grupoFrecuenciaId === selectedGrupo.id;
-                          return (
-                            <label
-                              key={frec.id}
-                              className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer text-xs ${
-                                asignada
-                                  ? 'border-brand-500 bg-brand-50/50'
-                                  : 'border-neutral-200 hover:bg-neutral-50'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={asignada}
-                                  onChange={() => handleToggleFrecuenciaGrupo(frec)}
-                                  className="rounded border-neutral-300"
-                                />
-                                <div>
-                                  <div className="font-bold text-neutral-900">
-                                    {frec.origen} ➔ {frec.destino}
+                        {coopFrecuencias.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-4 text-center text-xs text-neutral-500">
+                            Esta cooperativa aún no tiene frecuencias ANT registradas. Crea al menos una en la pestaña{' '}
+                            <strong className="text-neutral-700">Frecuencias ANT</strong> y asígnala a este grupo.
+                          </div>
+                        ) : (
+                          coopFrecuencias.map((frec) => {
+                            const asignada = frec.grupoFrecuenciaId === selectedGrupo.id;
+                            return (
+                              <label
+                                key={frec.id}
+                                className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer text-xs ${
+                                  asignada
+                                    ? 'border-brand-500 bg-brand-50/50'
+                                    : 'border-neutral-200 hover:bg-neutral-50'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={asignada}
+                                    onChange={() => handleToggleFrecuenciaGrupo(frec)}
+                                    className="rounded border-neutral-300"
+                                  />
+                                  <div>
+                                    <div className="font-bold text-neutral-900">
+                                      {frec.origen} ➔ {frec.destino}
+                                    </div>
+                                    <div className="text-neutral-500">Salida diaria: {frec.hora}</div>
                                   </div>
-                                  <div className="text-neutral-500">Salida diaria: {frec.hora}</div>
                                 </div>
-                              </div>
-                              <Badge variant={frec.activa ? 'success' : 'neutral'}>
-                                {frec.activa ? 'Activa' : 'Inactiva'}
-                              </Badge>
-                            </label>
-                          );
-                        })}
+                                <Badge variant={frec.activa ? 'success' : 'neutral'}>
+                                  {frec.activa ? 'Activa' : 'Inactiva'}
+                                </Badge>
+                              </label>
+                            );
+                          })
+                        )}
                       </CardContent>
                     </Card>
                   </div>
@@ -987,7 +1213,7 @@ export default function CooperativaPage() {
                       {frec.origen} ➔ {frec.destino}
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      Salida diaria: <strong className="text-neutral-900">{frec.hora}</strong> (Duración: {frec.duracion})
+                      Salida diaria: <strong className="text-neutral-900">{frec.hora}</strong> (Duración: {mostrarDuracionViaje(frec.duracion)})
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="pt-3 space-y-3">
@@ -1162,9 +1388,17 @@ export default function CooperativaPage() {
                 <select
                   value={selectedGrupoId}
                   onChange={(e) => {
-                    setSelectedGrupoId(e.target.value);
-                    setHojaGrupo(null);
+                    const nuevoId = e.target.value;
+                    setSelectedGrupoId(nuevoId);
                     setValidacionGrupo(null);
+                    setHojaDirty(false);
+                    setAlertasDescansoAnt([]);
+                    const guardadaGrupo = hojasGuardadas.find((h) => h.grupoId === nuevoId) ?? null;
+                    setHojaGrupo(guardadaGrupo);
+                    if (guardadaGrupo) {
+                      setFechaInicioGrupo(guardadaGrupo.fechaInicio);
+                      setDiasCicloGrupo(guardadaGrupo.diasGenerados);
+                    }
                   }}
                   className="w-full text-sm border border-neutral-300 rounded-xl px-3 py-2 bg-white"
                 >
@@ -1220,12 +1454,55 @@ export default function CooperativaPage() {
                     disabled={aprobandoHoja}
                     className="w-full bg-success-600 hover:bg-success-700 text-white"
                   >
-                    {aprobandoHoja ? 'Aprobando...' : 'Aprobar'}
+                    {aprobandoHoja ? 'Publicando...' : 'Publicar / Aprobar'}
                   </Button>
                 )}
               </div>
             </div>
+
+            {hojasGuardadas.length > 0 && (
+              <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-neutral-600">
+                  Hojas de Ruta guardadas ({hojasGuardadas.length}):
+                </div>
+                <select
+                  value={hojaGrupo?.id || ''}
+                  onChange={(e) => {
+                    const encontrada = hojasGuardadas.find((h) => h.id === e.target.value);
+                    if (encontrada) {
+                      setHojaGrupo(encontrada);
+                      setSelectedGrupoId(encontrada.grupoId);
+                      setFechaInicioGrupo(encontrada.fechaInicio);
+                      setDiasCicloGrupo(encontrada.diasGenerados);
+                      setHojaDirty(false);
+                      setAlertasDescansoAnt([]);
+                    }
+                  }}
+                  className="text-xs font-semibold border border-neutral-300 rounded-xl px-3 py-1.5 bg-neutral-50 max-w-full"
+                >
+                  {hojasGuardadas.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.grupoNombre} · Inicio {h.fechaInicio} ({h.diasGenerados} días) [{h.estado}]
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {cargandoHojas && (
+              <div className="text-[11px] text-neutral-400">
+                Cargando hojas de ruta guardadas...
+              </div>
+            )}
           </div>
+
+          {alertasDescansoAnt.length > 0 && (
+            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-xs text-amber-950 space-y-1 print:hidden">
+              <div className="font-black">Alerta Regla ANT (Descanso mínimo de 2 días por ciclo):</div>
+              {alertasDescansoAnt.map((alerta) => (
+                <div key={alerta}>• {alerta}</div>
+              ))}
+            </div>
+          )}
 
           {syncMensaje && (
             <div
@@ -1249,22 +1526,40 @@ export default function CooperativaPage() {
             </div>
           )}
 
-          {hojaGrupo && (
+          {hojaGrupo && (() => {
+            const matrizHoja = construirMatrizHojaRuta(
+              hojaGrupo,
+              busesDelGrupo,
+              frecuenciasDelGrupo
+            );
+            const primeraFecha = matrizHoja.columnasDias[0]?.fechaFormateada ?? hojaGrupo.fechaInicio;
+            const ultimaFecha =
+              matrizHoja.columnasDias[matrizHoja.columnasDias.length - 1]?.fechaFormateada ??
+              hojaGrupo.fechaInicio;
+            return (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-neutral-200">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-neutral-200 print:hidden">
                 <div className="text-xs font-bold text-neutral-600">
                   {hojaGrupo.estado === 'BORRADOR'
-                    ? 'Modo Borrador: puedes modificar origen, destino, hora, fecha y bus antes de aprobar.'
+                    ? 'Modo Borrador: puedes revisar la rotación diagonal o editar turnos en Tablero/Tabla antes de aprobar.'
                     : 'Hoja de Ruta APROBADA y publicada para la venta.'}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={vistaHoja === 'matriz' ? 'primary' : 'outline'}
+                    onClick={() => setVistaHoja('matriz')}
+                  >
+                    Matriz Buses × Días
+                  </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant={vistaHoja === 'tablero' ? 'primary' : 'outline'}
                     onClick={() => setVistaHoja('tablero')}
                   >
-                    Vista Tablero de Buses
+                    Vista Tablero
                   </Button>
                   <Button
                     type="button"
@@ -1274,10 +1569,229 @@ export default function CooperativaPage() {
                   >
                     Vista Tabla
                   </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={hojaDirty ? 'primary' : 'outline'}
+                    disabled={guardandoHoja}
+                    onClick={handleGuardarEdicionHoja}
+                    className={
+                      hojaDirty
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-bold'
+                        : 'border-emerald-300 text-emerald-800 hover:bg-emerald-50 font-bold'
+                    }
+                  >
+                    {guardandoHoja
+                      ? 'Guardando...'
+                      : hojaDirty
+                      ? 'Guardar Cambios *'
+                      : 'Guardar Cambios'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.print()}
+                    className="border-neutral-300 font-bold text-neutral-800 hover:bg-neutral-100"
+                  >
+                    🖨️ Imprimir Hoja de Ruta
+                  </Button>
                 </div>
               </div>
 
-              {vistaHoja === 'tablero' ? (
+              <div
+                id="hoja-ruta-imprimible"
+                className={vistaHoja === 'matriz' ? 'block' : 'hidden print:block'}
+              >
+                <div className="bg-white rounded-2xl shadow-sm border border-neutral-200 overflow-hidden print:rounded-none print:border-0 print:shadow-none">
+                  {/* Encabezado institucional exclusivo para impresión / PDF horizontal */}
+                  <div className="hidden print:block pb-3 mb-3 border-b-2 border-neutral-900">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <div className="text-base font-black uppercase tracking-tight text-neutral-900">
+                          {currentCoop?.nombre || 'Cooperativa de Transporte'}
+                        </div>
+                        <div className="text-[11px] text-neutral-700 mt-0.5">
+                          {currentCoop?.ruc ? `RUC: ${currentCoop.ruc}` : 'Transporte Interprovincial Autorizado'}
+                          {currentCoop?.direccion ? ` · ${currentCoop.direccion}` : ''}
+                          {currentCoop?.telefono ? ` · Tel: ${currentCoop.telefono}` : ''}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs font-black uppercase text-neutral-900">
+                          Hoja de Ruta Operativa (ANT)
+                        </div>
+                        <div className="text-[11px] font-bold text-neutral-700">
+                          Estado: {hojaGrupo.estado}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-4 gap-3 mt-2.5 pt-2 border-t border-neutral-300 text-[10px]">
+                      <div>
+                        <span className="font-bold uppercase text-neutral-500 block">Grupo de Buses</span>
+                        <span className="font-black text-neutral-900">{hojaGrupo.grupoNombre}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold uppercase text-neutral-500 block">Rango Programado</span>
+                        <span className="font-black text-neutral-900">
+                          {primeraFecha} — {ultimaFecha} ({matrizHoja.columnasDias.length} días)
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold uppercase text-neutral-500 block">Flota / Frecuencias</span>
+                        <span className="font-black text-neutral-900">
+                          {hojaGrupo.validacion.totalBusesHabilitados} buses · {hojaGrupo.validacion.totalFrecuencias} frec. activas
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold uppercase text-neutral-500 block">Regla ANT Aplicada</span>
+                        <span className="font-black text-neutral-900">
+                          N ≥ F + 2 ({hojaGrupo.validacion.diasParadaPorCiclo} día(s) parada/ciclo)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-4 py-3 border-b border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-2 print:hidden">
+                    <div>
+                      <div className="text-sm font-black text-neutral-900">
+                        Matriz de Rotación Diagonal — {hojaGrupo.grupoNombre}
+                      </div>
+                      <p className="text-[11px] text-neutral-500">
+                        Rotación cíclica en escalera ({matrizHoja.filasBuses.length} buses × {matrizHoja.columnasDias.length} días) · Regla ANT: mínimo {hojaGrupo.validacion.diasParadaPorCiclo} día(s) de parada por ciclo.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-200 px-2.5 py-0.5 text-brand-900">
+                        <span className="h-2 w-2 rounded-full bg-brand-600" />
+                        Turno asignado
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-amber-900">
+                        <span className="h-2 w-2 rounded-full bg-amber-500" />
+                        PARADA / DESCANSO
+                      </span>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto hoja-ruta-print-table-wrap">
+                    <table className="w-full text-left border-collapse text-xs hoja-ruta-print-table">
+                      <thead>
+                        <tr className="bg-neutral-100 text-neutral-700 border-b border-neutral-200">
+                          <th className="sticky left-0 z-10 bg-neutral-100 py-3 px-3 font-black uppercase tracking-wide border-r border-neutral-200 min-w-[140px] print:static print:min-w-0">
+                            Bus / Unidad
+                          </th>
+                          {matrizHoja.columnasDias.map((col) => (
+                            <th
+                              key={col.fecha}
+                              className="py-2.5 px-3 font-black border-r border-neutral-200 last:border-r-0 min-w-[155px] text-center print:min-w-0"
+                            >
+                              <div className="text-neutral-900">Día {col.diaNumero}</div>
+                              <div className="text-[11px] font-semibold text-neutral-600">
+                                {col.diaSemana} · {col.fechaFormateada}
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-200">
+                        {matrizHoja.filasBuses.map((fila) => (
+                          <tr key={fila.busId} className="hover:bg-neutral-50/60">
+                            <td className="sticky left-0 z-10 bg-white py-3 px-3 border-r border-neutral-200 align-middle print:static">
+                              <div className="font-black text-neutral-900">Disco #{fila.busNumero}</div>
+                              <div className="font-mono text-[11px] text-neutral-500">{fila.placa}</div>
+                            </td>
+                            {fila.celdas.map((celda, idxDia) => {
+                              const col = matrizHoja.columnasDias[idxDia];
+                              if (celda.tipo === 'PARADA') {
+                                return (
+                                  <td
+                                    key={`${fila.busId}-${col.fecha}`}
+                                    onClick={() =>
+                                      setCeldaEditando({
+                                        diaFecha: col.fecha,
+                                        diaEtiqueta: `Día ${col.diaNumero} (${col.diaSemana} ${col.fechaFormateada})`,
+                                        busId: fila.busId,
+                                        busNumero: fila.busNumero,
+                                        placa: fila.placa,
+                                        frecuenciaIdActual: null,
+                                      })
+                                    }
+                                    title="Haz clic para asignar un turno a este bus"
+                                    className="p-2 border-r border-neutral-200 last:border-r-0 align-middle text-center bg-amber-50/40 cursor-pointer hover:bg-amber-100/60 transition-colors"
+                                  >
+                                    <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 px-2 py-2.5 print:rounded-md print:py-1.5">
+                                      <div className="text-[10px] font-black uppercase tracking-wider text-amber-800">
+                                        PARADA / DESCANSO
+                                      </div>
+                                      <div className="text-[10px] text-amber-700/80 mt-0.5 print:hidden">
+                                        Clic para editar
+                                      </div>
+                                    </div>
+                                  </td>
+                                );
+                              }
+
+                              return (
+                                <td
+                                  key={`${fila.busId}-${col.fecha}`}
+                                  onClick={() =>
+                                    setCeldaEditando({
+                                      diaFecha: col.fecha,
+                                      diaEtiqueta: `Día ${col.diaNumero} (${col.diaSemana} ${col.fechaFormateada})`,
+                                      busId: fila.busId,
+                                      busNumero: fila.busNumero,
+                                      placa: fila.placa,
+                                      frecuenciaIdActual: celda.asignacion.frecuenciaId,
+                                    })
+                                  }
+                                  title="Haz clic para cambiar frecuencia, bus o marcar parada"
+                                  className="p-2 border-r border-neutral-200 last:border-r-0 align-top bg-brand-50/30 cursor-pointer hover:bg-brand-100/50 transition-colors"
+                                >
+                                  <div className="rounded-xl border border-brand-200 bg-white p-2 shadow-xs space-y-1 print:rounded-md print:p-1.5 print:shadow-none">
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="inline-flex items-center rounded-md bg-brand-700 px-1.5 py-0.5 text-[10px] font-black text-white">
+                                        {celda.asignacion.hora}
+                                      </span>
+                                      {celda.resolucionANT && (
+                                        <span className="font-mono text-[9px] text-neutral-500 truncate max-w-[95px]" title={celda.resolucionANT}>
+                                          {celda.resolucionANT}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="font-bold text-neutral-900 leading-tight text-[11px]">
+                                      {celda.asignacion.origen} → {celda.asignacion.destino}
+                                    </div>
+                                    <div className="text-[9px] font-semibold text-brand-700/80 print:hidden">
+                                      Editar turno
+                                    </div>
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pie de firmas exclusivo para impresión */}
+                  <div className="hidden print:grid grid-cols-2 gap-16 mt-10 pt-4 px-4 text-center text-[11px] text-neutral-800">
+                    <div>
+                      <div className="border-t border-neutral-800 pt-1.5 font-bold">
+                        Responsable de Despacho / Operaciones
+                      </div>
+                      <div className="text-[10px] text-neutral-500">Firma y sello</div>
+                    </div>
+                    <div>
+                      <div className="border-t border-neutral-800 pt-1.5 font-bold">
+                        Gerencia / Administración — {currentCoop?.nombre || 'Cooperativa'}
+                      </div>
+                      <div className="text-[10px] text-neutral-500">Visto bueno y autorización ANT</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {vistaHoja === 'matriz' ? null : vistaHoja === 'tablero' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {hojaGrupo.dias.map((dia) => (
                     <div
@@ -1506,7 +2020,120 @@ export default function CooperativaPage() {
                 ))
               )}
             </div>
-          )}
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Modal Editar Celda de Hoja de Ruta (Matriz Buses × Días) */}
+      {celdaEditando && hojaGrupo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 print:hidden">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black text-neutral-900">
+                  Editar Turno — Disco #{celdaEditando.busNumero}
+                </h3>
+                <p className="text-xs text-neutral-500">
+                  Placa {celdaEditando.placa} · {celdaEditando.diaEtiqueta}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCeldaEditando(null)}
+                className="text-neutral-400 hover:text-neutral-700 text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
+                  Asignar o cambiar frecuencia
+                </label>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                  {coopFrecuencias
+                    .filter((f) => f.activa)
+                    .map((frec) => {
+                      const esActual = celdaEditando.frecuenciaIdActual === frec.id;
+                      return (
+                        <button
+                          key={frec.id}
+                          type="button"
+                          onClick={() =>
+                            handleAplicarEdicionCelda('ASIGNAR_FRECUENCIA', {
+                              frecuenciaId: frec.id,
+                            })
+                          }
+                          className={`w-full text-left px-3 py-2 rounded-xl border text-xs transition-colors flex items-center justify-between ${
+                            esActual
+                              ? 'border-brand-500 bg-brand-50 text-brand-900 font-bold'
+                              : 'border-neutral-200 hover:bg-neutral-50 text-neutral-800'
+                          }`}
+                        >
+                          <span>
+                            <strong>{frec.hora}</strong> · {frec.origen} → {frec.destino}
+                          </span>
+                          {esActual && <span className="text-[10px] font-black">Actual</span>}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+
+              {celdaEditando.frecuenciaIdActual && (
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">
+                    Intercambiar con otro bus del grupo
+                  </label>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        handleAplicarEdicionCelda('CAMBIAR_BUS', {
+                          nuevoBusId: e.target.value,
+                        });
+                      }
+                    }}
+                    className="w-full text-xs border border-neutral-300 rounded-xl px-3 py-2 bg-white"
+                  >
+                    <option value="">-- Seleccionar bus para intercambio --</option>
+                    {(busesDelGrupo.filter((b) => b.activo).length > 0
+                      ? busesDelGrupo.filter((b) => b.activo)
+                      : coopBuses.filter((b) => b.activo)
+                    )
+                      .filter((b) => b.id !== celdaEditando.busId)
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          Disco #{b.numero} ({b.placa})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-neutral-100 flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleAplicarEdicionCelda('PARADA')}
+                  className="w-full border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 font-bold"
+                >
+                  Marcar como PARADA / DESCANSO
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCeldaEditando(null)}
+                >
+                  Cerrar
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1544,6 +2171,11 @@ export default function CooperativaPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl">
             <h3 className="text-xl font-black text-neutral-900 mb-4">Nueva Frecuencia ANT</h3>
+            {frecError && (
+              <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {frecError}
+              </div>
+            )}
             <form onSubmit={handleCreateFrecuencia} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1584,12 +2216,59 @@ export default function CooperativaPage() {
                   <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">Precio Base ($)</label>
                   <input
                     type="number"
+                    min="0.25"
                     step="0.25"
                     required
                     value={frecPrecio}
                     onChange={(e) => setFrecPrecio(Number(e.target.value))}
                     className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2"
                   />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">Duración Estimada</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: 7h 30m, 450 o 07:30"
+                    value={frecDuracion}
+                    onChange={(e) => setFrecDuracion(e.target.value)}
+                    className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2"
+                  />
+                  {(() => {
+                    const preview = parsearDuracionAMinutos(frecDuracion);
+                    if (!frecDuracion.trim()) {
+                      return (
+                        <p className="mt-1 text-[10px] text-neutral-400">
+                          Acepta minutos (450) o 7h 30m, 7h, 45m, 07:30.
+                        </p>
+                      );
+                    }
+                    return preview.error ? (
+                      <p className="mt-1 text-[10px] font-semibold text-red-600">
+                        {preview.error}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[10px] font-semibold text-emerald-700">
+                        Se guardará como {preview.minutos} min.
+                      </p>
+                    );
+                  })()}
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase mb-1">Grupo (Hojas de Ruta)</label>
+                  <select
+                    value={frecGrupoId}
+                    onChange={(e) => setFrecGrupoId(e.target.value)}
+                    className="w-full text-sm border border-neutral-300 rounded-lg px-3 py-2 bg-white"
+                  >
+                    <option value="">Sin asignar aún</option>
+                    {grupos.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.nombre}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <div>
@@ -1604,10 +2283,18 @@ export default function CooperativaPage() {
               </div>
 
               <div className="flex gap-2 pt-4">
-                <Button type="submit" variant="primary" className="w-full">
-                  Crear Frecuencia
+                <Button type="submit" variant="primary" className="w-full" disabled={savingFrec}>
+                  {savingFrec ? 'Guardando...' : 'Crear Frecuencia'}
                 </Button>
-                <Button type="button" variant="outline" onClick={() => setShowFrecModal(false)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={savingFrec}
+                  onClick={() => {
+                    setShowFrecModal(false);
+                    setFrecError(null);
+                  }}
+                >
                   Cancelar
                 </Button>
               </div>

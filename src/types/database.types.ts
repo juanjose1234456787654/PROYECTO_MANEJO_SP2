@@ -590,6 +590,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      HojaRuta: {
+        Row: {
+          id: string;
+          cooperativaId: string;
+          grupoBusId: string;
+          grupoNombre: string;
+          fechaInicio: string;
+          diasProgramados: number;
+          estado: string;
+          programacionJson: Json;
+          createdAt: string;
+          updatedAt: string;
+        };
+        Insert: {
+          id: string;
+          cooperativaId: string;
+          grupoBusId: string;
+          grupoNombre: string;
+          fechaInicio: string;
+          diasProgramados?: number;
+          estado?: string;
+          programacionJson: Json;
+          createdAt?: string;
+          updatedAt?: string;
+        };
+        Update: {
+          id?: string;
+          cooperativaId?: string;
+          grupoBusId?: string;
+          grupoNombre?: string;
+          fechaInicio?: string;
+          diasProgramados?: number;
+          estado?: string;
+          programacionJson?: Json;
+          createdAt?: string;
+          updatedAt?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

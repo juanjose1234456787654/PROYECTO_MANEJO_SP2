@@ -214,12 +214,30 @@ CREATE TABLE "RutaDestacada" (
     CONSTRAINT "RutaDestacada_frecuenciaId_fkey" FOREIGN KEY ("frecuenciaId") REFERENCES "Frecuencia"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
+-- 15. Hojas de Ruta Operativas por Cooperativa y Grupo de Buses
+CREATE TABLE "HojaRuta" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "cooperativaId" TEXT NOT NULL,
+    "grupoBusId" TEXT NOT NULL,
+    "grupoNombre" TEXT NOT NULL,
+    "fechaInicio" TEXT NOT NULL,
+    "diasProgramados" INTEGER NOT NULL DEFAULT 5,
+    "estado" TEXT NOT NULL DEFAULT 'BORRADOR' CHECK ("estado" IN ('BORRADOR', 'APROBADA', 'PUBLICADA')),
+    "programacionJson" JSONB NOT NULL,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT "HojaRuta_cooperativaId_fkey" FOREIGN KEY ("cooperativaId") REFERENCES "Cooperativa"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "HojaRuta_grupoBusId_fkey" FOREIGN KEY ("grupoBusId") REFERENCES "GrupoBus"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
 -- Índices de rendimiento
 CREATE INDEX "Ruta_choferId_idx" ON "Ruta"("choferId");
 CREATE INDEX "BitacoraViaje_rutaId_idx" ON "BitacoraViaje"("rutaId");
 CREATE INDEX "BitacoraViaje_fechaHora_idx" ON "BitacoraViaje"("fechaHora" DESC);
 CREATE INDEX "SuscripcionCooperativa_coop_estado_idx" ON "SuscripcionCooperativa"("cooperativaId", "estado");
 CREATE UNIQUE INDEX "RutaDestacada_coop_frec_uq" ON "RutaDestacada"("cooperativaId", "frecuenciaId");
+CREATE INDEX "HojaRuta_coop_updated_idx" ON "HojaRuta"("cooperativaId", "updatedAt" DESC);
+CREATE INDEX "HojaRuta_coop_grupo_fecha_idx" ON "HojaRuta"("cooperativaId", "grupoBusId", "fechaInicio");
 
 -- Políticas de acceso público RLS para desarrollo
 CREATE POLICY "Acceso total publico" ON "Usuario" FOR ALL USING (true);
