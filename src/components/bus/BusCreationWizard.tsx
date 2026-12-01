@@ -17,6 +17,7 @@ import {
   obtenerEstadoInicialWizardBus,
 } from '@/lib/services/flotaValidacionService';
 import { dataService } from '@/lib/services/dataService';
+import { createClient } from '@/lib/supabase/client';
 import {
   obtenerCatalogoMarcas,
   obtenerCatalogoCarrocerias,
@@ -226,22 +227,83 @@ export default function BusCreationWizard({
     }
   };
 
-  // Opciones de ComboBox
+  // Catálogos dinámicos desde Supabase (MarcaBus / CarroceriaBus) integrados con el catálogo base
+  const [marcasDb, setMarcasDb] = useState<string[]>([]);
+  const [carroceriasDb, setCarroceriasDb] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let vigente = true;
+    async function cargarCatalogosDinamicos() {
+      try {
+        const supabase = createClient();
+        const [resMarcas, resCarr] = await Promise.all([
+          supabase.from('MarcaBus').select('nombre').order('nombre'),
+          supabase.from('CarroceriaBus').select('nombre').order('nombre'),
+        ]);
+        if (!vigente) return;
+        if (!resMarcas.error && resMarcas.data) {
+          setMarcasDb(resMarcas.data.map((m) => m.nombre));
+        }
+        if (!resCarr.error && resCarr.data) {
+          setCarroceriasDb(resCarr.data.map((c) => c.nombre));
+        }
+      } catch {
+        // Fallback silencioso al catálogo local
+      }
+    }
+    void cargarCatalogosDinamicos();
+    return () => {
+      vigente = false;
+    };
+  }, [isOpen]);
+
+  // Opciones de ComboBox combinando catálogo base + registros administrados en Supabase
   const opcionesMarcas = useMemo(() => {
-    return obtenerCatalogoMarcas().map((m) => ({
-      label: m.nombre,
-      value: m.nombre,
-      description: m.descripcion,
-    }));
-  }, []);
+    const base = obtenerCatalogoMarcas();
+    const mapa = new Map<string, { label: string; value: string; description?: string }>();
+    for (const m of base) {
+      mapa.set(m.nombre.toLowerCase(), {
+        label: m.nombre,
+        value: m.nombre,
+        description: m.descripcion,
+      });
+    }
+    for (const nombre of marcasDb) {
+      const clave = nombre.trim().toLowerCase();
+      if (clave && !mapa.has(clave)) {
+        mapa.set(clave, {
+          label: nombre.trim(),
+          value: nombre.trim(),
+          description: 'Registrado en catálogo del sistema',
+        });
+      }
+    }
+    return Array.from(mapa.values()).sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  }, [marcasDb]);
 
   const opcionesCarrocerias = useMemo(() => {
-    return obtenerCatalogoCarrocerias().map((c) => ({
-      label: c.nombre,
-      value: c.nombre,
-      description: c.descripcion,
-    }));
-  }, []);
+    const base = obtenerCatalogoCarrocerias();
+    const mapa = new Map<string, { label: string; value: string; description?: string }>();
+    for (const c of base) {
+      mapa.set(c.nombre.toLowerCase(), {
+        label: c.nombre,
+        value: c.nombre,
+        description: c.descripcion,
+      });
+    }
+    for (const nombre of carroceriasDb) {
+      const clave = nombre.trim().toLowerCase();
+      if (clave && !mapa.has(clave)) {
+        mapa.set(clave, {
+          label: nombre.trim(),
+          value: nombre.trim(),
+          description: 'Registrado en catálogo del sistema',
+        });
+      }
+    }
+    return Array.from(mapa.values()).sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  }, [carroceriasDb]);
 
   // Navegación de pasos
   const handleSiguiente = () => {
