@@ -84,13 +84,26 @@ export function ejecutarPruebasChoferRFC006(): TestResult {
   const resPendienteAprob = evaluarEstadoBoleto({ id: 'b3', estado: 'PENDIENTE_APROBACION' });
   assert(resPendienteAprob.valido === false && resPendienteAprob.statusType === 'PENDIENTE_PAGO', 'Rechaza boleto PENDIENTE_APROBACION con mensaje específico RFC-009');
 
-  // Caso C: Pendiente regular
+  // Caso C: Pendiente regular y reservas temporales sin pago (RFC-009)
   const resPendiente = evaluarEstadoBoleto({ id: 'b4', estado: 'PENDIENTE' });
   assert(resPendiente.valido === false && resPendiente.statusType === 'NO_APROBADO', 'Rechaza boleto PENDIENTE de pago');
 
-  // Caso D: Cancelado / Rechazado
+  const resPendientePago = evaluarEstadoBoleto({ id: 'b4b', estado: 'PENDIENTE_PAGO' });
+  assert(resPendientePago.valido === false && resPendientePago.statusType === 'NO_APROBADO', 'Rechaza boleto PENDIENTE_PAGO sin pago aprobado');
+
+  const resReservado = evaluarEstadoBoleto({ id: 'b4c', estado: 'RESERVADO' });
+  assert(resReservado.valido === false && resReservado.statusType === 'NO_APROBADO', 'Rechaza boleto RESERVADO sin pago aprobado');
+
+  // Caso C2: Boleto expirado (RFC-009)
+  const resExpirado = evaluarEstadoBoleto({ id: 'b4d', estado: 'EXPIRADO' });
+  assert(resExpirado.valido === false && resExpirado.statusType === 'EXPIRADO', 'Rechaza boleto EXPIRADO por vencimiento de reserva');
+
+  // Caso D: Cancelado / Anulado / Rechazado
   const resCancelado = evaluarEstadoBoleto({ id: 'b5', estado: 'CANCELADO' });
   assert(resCancelado.valido === false && resCancelado.statusType === 'CANCELADO', 'Rechaza boleto CANCELADO');
+
+  const resAnulado = evaluarEstadoBoleto({ id: 'b5b', estado: 'ANULADO' });
+  assert(resAnulado.valido === false && resAnulado.statusType === 'CANCELADO', 'Rechaza boleto ANULADO');
 
   const resRechazado = evaluarEstadoBoleto({ id: 'b6', estado: 'RECHAZADO' });
   assert(resRechazado.valido === false && resRechazado.statusType === 'CANCELADO', 'Rechaza boleto RECHAZADO');

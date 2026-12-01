@@ -1,6 +1,10 @@
 import { NextResponse, NextRequest } from 'next/server';
-import crypto from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
+import {
+  parsearTokenQr,
+  verificarFirmaHmac,
+  evaluarEstadoBoleto,
+} from '@/lib/services/qrService';
 
 export async function POST(request: NextRequest) {
   try {
@@ -9,7 +13,7 @@ export async function POST(request: NextRequest) {
 
     if (!rawToken) {
       return NextResponse.json(
-        { success: false, message: 'Boleto inválido: código vacío' },
+        { success: false, statusType: 'INVALIDO', message: 'Boleto inválido: código vacío' },
         { status: 400 }
       );
     }
@@ -27,21 +31,14 @@ export async function POST(request: NextRequest) {
       abordadoAt?: string | null;
     } | null = null;
 
+    const tokenParseado = parsearTokenQr(rawToken);
+
     // Caso 1: Token con firma HMAC (6 partes separadas por "|")
-    const parts = rawToken.split('|');
-    if (parts.length === 6) {
-      const [boletoId, tokenBusId, tokenFecha, tokenHora, tokenAsiento, receivedHash] = parts;
-      const secret = process.env.QR_SECRET || 'secret_por_defecto';
-
-      const rawData = `${boletoId}|${tokenBusId}|${tokenFecha}|${tokenHora}|${tokenAsiento}`;
-      const calculatedHash = crypto.createHmac('sha256', secret).update(rawData).digest('hex');
-
-      const recBuf = Buffer.from(receivedHash, 'hex');
-      const calcBuf = Buffer.from(calculatedHash, 'hex');
-
-      if (recBuf.length !== calcBuf.length || !crypto.timingSafeEqual(recBuf, calcBuf)) {
+    if (tokenParseado.tipo === 'HMAC' && tokenParseado.rawData && tokenParseado.hash && tokenParseado.boletoId) {
+      const firmaValida = verificarFirmaHmac(tokenParseado.rawData, tokenParseado.hash);
+      if (!firmaValida) {
         return NextResponse.json(
-          { success: false, message: 'BOLETO INVÁLIDO (Firma criptográfica incorrecta)' },
+          { success: false, statusType: 'INVALIDO', message: 'BOLETO INVÁLIDO (Firma criptográfica incorrecta)' },
           { status: 400 }
         );
       }
@@ -49,7 +46,7 @@ export async function POST(request: NextRequest) {
       const { data } = await supabase
         .from('Boleto')
         .select('*')
-        .eq('id', boletoId)
+        .eq('id', tokenParseado.boletoId)
         .maybeSingle();
 
       boletoEncontrado = data;
@@ -75,44 +72,21 @@ export async function POST(request: NextRequest) {
 
     if (!boletoEncontrado) {
       return NextResponse.json(
-        { success: false, message: 'BOLETO NO ENCONTRADO EN LA BASE DE DATOS' },
+        { success: false, statusType: 'NO_ENCONTRADO', message: 'BOLETO NO ENCONTRADO EN LA BASE DE DATOS' },
         { status: 404 }
       );
     }
 
-    const estadoNorm = (boletoEncontrado.estado || '').toUpperCase();
-
-    if (estadoNorm === 'EMBARCADO' || estadoNorm === 'ABORDADO') {
+    const evaluacion = evaluarEstadoBoleto(boletoEncontrado);
+    if (!evaluacion.puedeAbordar) {
       return NextResponse.json(
         {
           success: false,
-          statusType: 'YA_USADO',
-          message: 'ESTE BOLETO YA FUE UTILIZADO PARA ABORDAR',
+          statusType: evaluacion.statusType,
+          message: evaluacion.motivo,
           boleto: boletoEncontrado,
         },
-        { status: 200 }
-      );
-    }
-
-    if (estadoNorm === 'PENDIENTE_APROBACION') {
-      return NextResponse.json(
-        {
-          success: false,
-          message: 'PAGO PENDIENTE DE APROBACIÓN EN VENTANILLA',
-          boleto: boletoEncontrado,
-        },
-        { status: 400 }
-      );
-    }
-
-    if (estadoNorm === 'RECHAZADO' || estadoNorm === 'CANCELADO') {
-      return NextResponse.json(
-        {
-          success: false,
-          message: `BOLETO NO VÁLIDO (Estado: ${estadoNorm})`,
-          boleto: boletoEncontrado,
-        },
-        { status: 400 }
+        { status: evaluacion.statusType === 'YA_USADO' ? 200 : 400 }
       );
     }
 

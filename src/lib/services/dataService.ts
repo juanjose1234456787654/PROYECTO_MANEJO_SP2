@@ -1858,11 +1858,12 @@ export const dataService = {
   async validarBoletoQR(tokenQr: string): Promise<{
     exito: boolean;
     mensaje: string;
+    statusType?: string;
     boleto?: BoletoRow;
   }> {
     const cleanToken = tokenQr.trim();
     if (!cleanToken) {
-      return { exito: false, mensaje: 'Token QR vacío o inválido.' };
+      return { exito: false, statusType: 'INVALIDO', mensaje: 'Token QR vacío o inválido.' };
     }
 
     try {
@@ -1890,6 +1891,7 @@ export const dataService = {
           : undefined;
         return {
           exito: false,
+          statusType: typeof data.statusType === 'string' ? data.statusType : undefined,
           mensaje: data.message || 'BOLETO INVÁLIDO',
           boleto: boletoDevuelto,
         };
@@ -1910,12 +1912,14 @@ export const dataService = {
 
       return {
         exito: true,
+        statusType: 'ACCESO_PERMITIDO',
         mensaje: data.message || 'ACCESO PERMITIDO – EMBARCADO',
         boleto: boletoActualizado,
       };
     } catch (err: unknown) {
       return {
         exito: false,
+        statusType: 'INVALIDO',
         mensaje: `Error de conexión en la validación: ${formatError(err)}`,
       };
     }

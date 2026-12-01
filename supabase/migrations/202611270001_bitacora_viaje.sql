@@ -8,6 +8,8 @@
 ALTER TABLE public."Boleto"
   ADD COLUMN IF NOT EXISTS "codigoQr" TEXT,
   ADD COLUMN IF NOT EXISTS "abordadoAt" TIMESTAMP(3) WITH TIME ZONE,
+  ADD COLUMN IF NOT EXISTS "vendidoPor" TEXT DEFAULT 'ventanilla',
+  ADD COLUMN IF NOT EXISTS "vendidoPorChoferId" TEXT,
   ADD COLUMN IF NOT EXISTS "paradaOrigenId" TEXT,
   ADD COLUMN IF NOT EXISTS "paradaDestinoId" TEXT,
   ADD COLUMN IF NOT EXISTS "pasajeroNombre" TEXT,
@@ -25,16 +27,19 @@ CREATE TABLE IF NOT EXISTS public."BitacoraViaje" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "rutaId" TEXT NOT NULL,
     "choferId" TEXT,
-    "evento" TEXT NOT NULL,
-    "fechaHora" TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    "tipoEvento" TEXT NOT NULL,
+    "descripcion" TEXT,
     "paradaId" TEXT,
-    "kilometraje" DOUBLE PRECISION,
-    "observaciones" TEXT,
+    "boletoId" TEXT,
+    "fechaHora" TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    "latitud" DOUBLE PRECISION,
+    "longitud" DOUBLE PRECISION,
+    "metadata" JSONB,
     "createdAt" TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT "BitacoraViaje_rutaId_fkey" FOREIGN KEY ("rutaId") REFERENCES public."Ruta"("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "BitacoraViaje_choferId_fkey" FOREIGN KEY ("choferId") REFERENCES public."Usuario"("id") ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT "BitacoraViaje_paradaId_fkey" FOREIGN KEY ("paradaId") REFERENCES public."ParadaFrecuencia"("id") ON DELETE SET NULL ON UPDATE CASCADE,
-    CONSTRAINT "BitacoraViaje_evento_check" CHECK ("evento" IN ('INICIO_VIAJE', 'ESCALA_PARADA', 'VENTA_A_BORDO', 'INCIDENCIA', 'FIN_VIAJE', 'REVISION_TECNICA'))
+    CONSTRAINT "BitacoraViaje_tipoEvento_check" CHECK ("tipoEvento" IN ('INICIO_VIAJE', 'ESCALA_PARADA', 'VENTA_A_BORDO', 'INCIDENCIA', 'FIN_VIAJE', 'REVISION_TECNICA'))
 );
 
 -- Índices de consulta rápida
